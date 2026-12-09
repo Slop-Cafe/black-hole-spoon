@@ -2,8 +2,8 @@
  * Game rules, without any DOM: a black hole of {@link START_MASS} grams, emptied one spoonful per
  * click. The matter taken out goes to the player's stock. The run ends when the hole is empty.
  *
- * Each click takes the capacity of the tool in hand; better tools are bought with matter
- * (`tools.ts`, D2 in SPEC.md). Workers hired with matter walk to the hole and back on their own,
+ * Each click takes the capacity of the tool in hand, times its material; materials and better
+ * tools are bought with matter (`tools.ts`, D2 and D5 in SPEC.md). Workers hired with matter walk to the hole and back on their own,
  * and dump their load into the stock (`workers.ts`, D3); {@link tick} moves them on. Refineries
  * turn matter into refined matter, which builds the buildings that house more workers
  * (`buildings.ts`, D4).
@@ -22,7 +22,17 @@ import {
   newBuildings,
   tickRefineries,
 } from './buildings.ts';
-import { buyNextTool, nextTool, TOOLS, toolPrice } from './tools.ts';
+import {
+  buyNextToolAfterGrades,
+  GRADES,
+  gradeUpgradePrice,
+  nextTool,
+  nextToolPriceAfterGrades,
+  TOOLS,
+  toolCapacity,
+  toolPrice,
+  upgradeGrade,
+} from './tools.ts';
 import {
   hireWorker as hireCrewWorker,
   newWorkers,
@@ -45,7 +55,7 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
 ];
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -58,6 +68,8 @@ export interface GameState {
   matter: number;
   /** Tier of the tool in hand, an index in {@link TOOLS} (0: the teaspoon). */
   tool: number;
+  /** Material of the tool in hand, an index in {@link GRADES} (0: wood, 3: neutronium). */
+  toolGrade: number;
   /** The crew: each worker on their way, and the upgrades of the whole group. */
   workers: WorkersState;
   /** Refineries and buildings built. */
@@ -87,7 +99,8 @@ export type GameEvent =
   | { type: 'milestone'; payload: { name: string; value: number } }
   | { type: 'game_completed'; payload: { duration_s: number } }
   | { type: 'x.hole_emptied'; payload: { duration_s: number } }
-  | { type: 'x.tool_bought'; payload: { tier: number } };
+  | { type: 'x.tool_bought'; payload: { tier: number } }
+  | { type: 'x.tool_graded'; payload: { tier: number; grade: number } };
 
 /** A new run. `startMass` is only for tests and the `?mass=` test mode. */
 export function newGame(startMass = START_MASS): GameState {
@@ -97,6 +110,7 @@ export function newGame(startMass = START_MASS): GameState {
     mass: startMass,
     matter: 0,
     tool: 0,
+    toolGrade: 0,
     workers: newWorkers(),
     buildings: newBuildings(),
     refined: 0,
@@ -117,9 +131,19 @@ export function remainingFraction(state: GameState): number {
   return state.startMass > 0 ? state.mass / state.startMass : 0;
 }
 
-/** Grams removed by one click: the capacity of the tool in hand. */
+/** Grams removed by one click: the capacity of the tool in hand, times its material. */
 export function gramsPerClick(state: GameState): number {
-  return TOOLS[state.tool]?.capacityG ?? 0;
+  return toolCapacity(state.tool, state.toolGrade);
+}
+
+/** Price of the next material for the tool in hand, or null in neutronium. */
+export function toolGradePrice(state: GameState): number | null {
+  return gradeUpgradePrice(state.tool, state.toolGrade);
+}
+
+/** Price of the next tool, or null at the last tier. It can only be bought in neutronium. */
+export function nextToolPrice(state: GameState): number | null {
+  return nextTool(state.tool) === null ? null : nextToolPriceAfterGrades(state.tool);
 }
 
 /** Grams a worker brings back from each trip: the capacity of the crew's tool. */
@@ -199,16 +223,32 @@ export function tick(state: GameState, now: number): { state: GameState; events:
 }
 
 /**
- * Buys the next tool with matter from the stock. `tier` in the event is the tier number of SPEC.md
- * (1 for the teaspoon, 11 for the supertanker). Nothing happens at the last tier, without enough
- * matter, or once the run is complete.
+ * Upgrades the tool in hand to the next material with matter from the stock. In the event, `tier`
+ * is the tier number of SPEC.md and `grade` the material, from 1 (wood) to 4 (neutronium). Nothing
+ * happens in neutronium, without enough matter, or once the run is complete.
+ */
+export function upgradeTool(state: GameState): { state: GameState; events: GameEvent[] } {
+  if (isComplete(state)) return { state, events: [] };
+  const result = upgradeGrade(state.tool, state.toolGrade, state.matter);
+  if (!result.ok) return { state, events: [] };
+  return {
+    state: { ...state, toolGrade: result.grade, matter: result.matter },
+    events: [{ type: 'x.tool_graded', payload: { tier: state.tool + 1, grade: result.grade + 1 } }],
+  };
+}
+
+/**
+ * Buys the next tool with matter from the stock, once the tool in hand is in neutronium; the new
+ * tool comes in wood. `tier` in the event is the tier number of SPEC.md (1 for the teaspoon, 11 for
+ * the supertanker). Nothing happens at the last tier, before neutronium, without enough matter, or
+ * once the run is complete.
  */
 export function buyTool(state: GameState): { state: GameState; events: GameEvent[] } {
   if (isComplete(state)) return { state, events: [] };
-  const result = buyNextTool(state.tool, state.matter);
+  const result = buyNextToolAfterGrades(state.tool, state.toolGrade, state.matter);
   if (!result.ok) return { state, events: [] };
   return {
-    state: { ...state, tool: result.ownedIndex, matter: result.matter },
+    state: { ...state, tool: result.ownedIndex, toolGrade: result.grade, matter: result.matter },
     events: [{ type: 'x.tool_bought', payload: { tier: result.ownedIndex + 1 } }],
   };
 }
@@ -346,9 +386,9 @@ export function importSave(text: string): GameState {
     );
   }
   // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no
-  // workers, version 4 no refinery nor building.
+  // workers, version 4 no refinery nor building, version 5 no material: its tool comes in wood.
   const version = save.version;
-  if (version !== SAVE_VERSION && version !== 2 && version !== 3 && version !== 4) {
+  if (version !== SAVE_VERSION && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
@@ -376,9 +416,10 @@ export function importSave(text: string): GameState {
     mass: amount('mass'),
     matter: amount('matter'),
     tool: version === 2 ? 0 : count('tool'),
+    toolGrade: version === SAVE_VERSION ? count('toolGrade') : 0,
     workers: version === 2 || version === 3 ? newWorkers() : readWorkers(save.workers),
-    buildings: version === SAVE_VERSION ? readBuildings(save.buildings) : newBuildings(),
-    refined: version === SAVE_VERSION ? amount('refined') : 0,
+    buildings: version === 2 || version === 3 || version === 4 ? newBuildings() : readBuildings(save.buildings),
+    refined: version === 2 || version === 3 || version === 4 ? 0 : amount('refined'),
     tickedAt: null,
     startedAt: optional('startedAt'),
     completedAt: optional('completedAt'),
@@ -387,6 +428,7 @@ export function importSave(text: string): GameState {
   };
   if (state.startMass <= 0) throw new Error('Champ « startMass » invalide.');
   if (state.tool >= TOOLS.length) throw new Error('Champ « tool » invalide.');
+  if (state.toolGrade >= GRADES.length) throw new Error('Champ « toolGrade » invalide.');
   if (state.mass > state.startMass) {
     throw new Error('Plus de masse que le trou noir de départ : sauvegarde incohérente.');
   }

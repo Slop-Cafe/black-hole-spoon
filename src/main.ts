@@ -24,16 +24,19 @@ import {
   housing,
   importSave,
   isComplete,
+  nextToolPrice,
   newGame,
   remainingFraction,
   restart,
   runDurationS,
   START_MASS,
   tick,
+  toolGradePrice,
   upgradeCrewSpeed,
   upgradeCrewTool,
+  upgradeTool,
 } from './game.ts';
-import { nextTool, TOOLS, toolPrice } from './tools.ts';
+import { GRADES, nextTool, TOOLS } from './tools.ts';
 import { legMs, speedUpgradePrice, workerPrice, workersOnBreak } from './workers.ts';
 import { startWorkersView } from './workers-view.ts';
 
@@ -74,6 +77,7 @@ const ui = {
   matter: $('matter'),
   tool: $('tool'),
   toolCapacity: $('tool-capacity'),
+  upgradeTool: $<HTMLButtonElement>('upgrade-tool'),
   buyTool: $<HTMLButtonElement>('buy-tool'),
   shopNote: $('shop-note'),
   crewCount: $('crew-count'),
@@ -180,19 +184,39 @@ function render(): void {
   }
 }
 
+/** « Louche en diamant ». */
+function toolName(tool: number, grade: number): string {
+  return `${TOOLS[tool]?.name ?? ''} en ${(GRADES[grade]?.name ?? '').toLowerCase()}`;
+}
+
 function renderShop(): void {
-  ui.tool.textContent = TOOLS[state.tool]?.name ?? '';
+  const done = isComplete(state);
+  ui.tool.textContent = toolName(state.tool, state.toolGrade);
   ui.toolCapacity.textContent = formatGrams(gramsPerClick(state));
-  const next = nextTool(state.tool);
-  ui.buyTool.hidden = next === null;
-  if (next === null) {
-    ui.shopNote.textContent = 'Rien de plus gros à vendre : c’est le meilleur outil.';
-    return;
+
+  // Materials first: the next tool is only for sale once the tool in hand is in neutronium.
+  const gradePrice = toolGradePrice(state);
+  const nextGrade = GRADES[state.toolGrade + 1];
+  ui.upgradeTool.hidden = gradePrice === null || nextGrade === undefined;
+  if (gradePrice !== null && nextGrade !== undefined) {
+    const capacity = (TOOLS[state.tool]?.capacityG ?? 0) * nextGrade.multiplier;
+    ui.upgradeTool.textContent = `Passer en ${nextGrade.name.toLowerCase()} (${formatGrams(capacity)} par clic) · ${formatGrams(gradePrice)}`;
+    ui.upgradeTool.disabled = done || state.matter < gradePrice;
   }
-  const price = toolPrice(state.tool + 1);
-  ui.buyTool.textContent = `Acheter : ${next.name} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
-  ui.buyTool.disabled = isComplete(state) || state.matter < price;
-  ui.shopNote.textContent = '';
+
+  const next = nextTool(state.tool);
+  const price = nextToolPrice(state);
+  ui.buyTool.hidden = gradePrice !== null || next === null || price === null;
+  if (next !== null && price !== null) {
+    ui.buyTool.textContent = `Acheter : ${toolName(state.tool + 1, 0)} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
+    ui.buyTool.disabled = done || state.matter < price;
+  }
+  ui.shopNote.textContent =
+    next === null && gradePrice === null
+      ? 'Rien de plus gros à vendre : c’est le meilleur outil, dans le meilleur matériau.'
+      : gradePrice !== null && next !== null
+        ? `L’outil suivant se vend quand celui-ci est en ${(GRADES[GRADES.length - 1]?.name ?? '').toLowerCase()}.`
+        : '';
 }
 
 function renderCrew(): void {
@@ -363,6 +387,14 @@ ui.hole.addEventListener('click', () => {
   save();
   render();
   if (isComplete(state)) void showEndScreen();
+});
+
+ui.upgradeTool.addEventListener('click', () => {
+  const result = upgradeTool(state);
+  state = result.state;
+  send(result.events);
+  save();
+  render();
 });
 
 ui.buyTool.addEventListener('click', () => {

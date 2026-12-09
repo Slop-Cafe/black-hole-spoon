@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  buyNextTool,
   buyNextToolAfterGrades,
   GRADE_PRICE_CLICKS,
   GRADES,
@@ -67,36 +66,6 @@ describe('nextTool', () => {
 
   it('gives null at the last tier', () => {
     assert.equal(nextTool(10), null);
-  });
-});
-
-describe('buyNextTool', () => {
-  it('buys the next tier and pays its price', () => {
-    assert.deepEqual(buyNextTool(0, 600), { ok: true, ownedIndex: 1, matter: 100 });
-  });
-
-  it('buys with exactly the price', () => {
-    assert.deepEqual(buyNextTool(1, 2_000), { ok: true, ownedIndex: 2, matter: 0 });
-  });
-
-  it('refuses without enough matter', () => {
-    assert.deepEqual(buyNextTool(0, 499), { ok: false, reason: 'not-enough-matter' });
-  });
-
-  it('buys tiers in order, one at a time', () => {
-    let ownedIndex = 0;
-    let matter = 1e15;
-    for (let expected = 1; expected < TOOLS.length; expected++) {
-      const result = buyNextTool(ownedIndex, matter);
-      assert.ok(result.ok);
-      assert.equal(result.ownedIndex, expected);
-      assert.equal(result.matter, matter - toolPrice(expected));
-      ({ ownedIndex, matter } = result);
-    }
-  });
-
-  it('has nothing left to buy at the last tier', () => {
-    assert.deepEqual(buyNextTool(10, 1e15), { ok: false, reason: 'max-tier' });
   });
 });
 
