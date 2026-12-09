@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  BREAK_MS,
+  hireWorker,
+  LEG_MS,
+  legMs,
+  newWorkers,
+  phaseProgress,
+  speedUpgradePrice,
+  tickWorkers,
+  TRIPS_BEFORE_BREAK,
+  upgradeSpeed,
+  upgradeWorkerTool,
+  WORKER_BASE_PRICE,
+  workerPrice,
+  workersOnBreak,
+  type WorkersState,
+} from './workers.ts';
+
+/** Unwraps a purchase that must succeed. */
+function bought(result: ReturnType<typeof hireWorker>): WorkersState {
+  assert.ok(result.ok);
+  return result.state;
+}
+
+/** A crew of `count` workers, hired for free. */
+function crew(count: number): WorkersState {
+  let state = newWorkers();
+  for (let i = 0; i < count; i++) state = bought(hireWorker(state, Infinity));
+  return state;
+}
+
+/** Ticks `count` times by `stepMs`, adding up the grams. */
+function tickMany(state: WorkersState, count: number, stepMs: number, gramsPerTrip = 1) {
+  let grams = 0;
+  for (let i = 0; i < count; i++) {
+    const result = tickWorkers(state, stepMs, gramsPerTrip);
+    state = result.state;
+    grams += result.grams;
+  }
+  return { state, grams };
+}
+
+const TRIP_MS = 2 * LEG_MS;
+
+describe('trips', () => {
+  it('walks 5 s to the hole, then 5 s back', () => {
+    assert.equal(LEG_MS, 5_000);
+    let state = crew(1);
+    state = tickWorkers(state, 2_500, 1).state;
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 2_500, trips: 0 });
+    assert.equal(phaseProgress(state, state.workers[0]!), 0.5);
+    state = tickWorkers(state, 2_500, 1).state;
+    assert.equal(state.workers[0]!.phase, 'retour');
+  });
+
+  it('dumps its load at the end of the round trip, not before', () => {
+    const state = crew(1);
+    const almost = tickWorkers(state, TRIP_MS - 1, 25);
+    assert.equal(almost.grams, 0);
+    const done = tickWorkers(almost.state, 1, 25);
+    assert.equal(done.grams, 25);
+    assert.deepEqual(done.state.workers[0], { phase: 'aller', elapsedMs: 0, trips: 1 });
+  });
+
+  it('brings one load per worker', () => {
+    assert.equal(tickWorkers(crew(3), TRIP_MS, 10).grams, 30);
+  });
+
+  it('does nothing without workers or without time', () => {
+    const empty = newWorkers();
+    assert.deepEqual(tickWorkers(empty, 60_000, 1), { state: empty, grams: 0 });
+    const state = crew(1);
+    assert.equal(tickWorkers(state, 0, 1).state, state);
+    assert.equal(tickWorkers(state, -5, 1).state, state);
+  });
+});
+
+describe('cigarette break', () => {
+  it('takes a 20 s break after 10 trips, bringing nothing, then walks again', () => {
+    assert.equal(TRIPS_BEFORE_BREAK, 10);
+    assert.equal(BREAK_MS, 20_000);
+    let { state, grams } = tickMany(crew(1), TRIPS_BEFORE_BREAK, TRIP_MS);
+    assert.equal(grams, 10);
+    assert.deepEqual(state.workers[0], { phase: 'clope', elapsedMs: 0, trips: 10 });
+    assert.equal(workersOnBreak(state), 1);
+
+    const smoking = tickWorkers(state, BREAK_MS - 1, 1);
+    assert.equal(smoking.grams, 0);
+    assert.equal(smoking.state.workers[0]!.phase, 'clope');
+
+    state = tickWorkers(smoking.state, 1, 1).state;
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: 10 });
+    assert.equal(workersOnBreak(state), 0);
+    ({ state, grams } = tickMany(state, 1, TRIP_MS));
+    assert.equal(grams, 1);
+  });
+});
+
+describe('big ticks', () => {
+  it('give the same result as many small ones', () => {
+    // Workers hired at different times, so they are out of step.
+    let state = crew(1);
+    state = tickWorkers(state, 3_217, 1).state;
+    state = bought(hireWorker(state, Infinity));
+    state = tickWorkers(state, 41_003, 1).state;
+    state = bought(hireWorker(state, Infinity));
+
+    const total = 1_000_000;
+    const big = tickWorkers(state, total, 7);
+    const small = tickMany(state, total / 16, 16, 7);
+    assert.deepEqual(big.state, small.state);
+    assert.equal(big.grams, small.grams);
+    assert.ok(big.grams > 0);
+  });
+
+  it('catch up a long absence in one call', () => {
+    // A full cycle is 10 trips and a break: 120 s at speed 0.
+    const day = 24 * 3_600_000;
+    const { state, grams } = tickWorkers(crew(1), day, 1);
+    assert.equal(grams, (day / 120_000) * TRIPS_BEFORE_BREAK);
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: grams });
+  });
+});
+
+describe('hiring', () => {
+  it('costs more for each worker', () => {
+    assert.equal(workerPrice(0), WORKER_BASE_PRICE);
+    assert.ok(workerPrice(1) > workerPrice(0));
+    assert.ok(workerPrice(10) > workerPrice(9));
+  });
+
+  it('pays the price and adds a worker who starts walking', () => {
+    const result = hireWorker(newWorkers(), 150);
+    assert.deepEqual(result, {
+      ok: true,
+      state: { workers: [{ phase: 'aller', elapsedMs: 0, trips: 0 }], speedLevel: 0, toolLevel: 0 },
+      matter: 50,
+    });
+  });
+
+  it('refuses without enough matter', () => {
+    assert.deepEqual(hireWorker(newWorkers(), WORKER_BASE_PRICE - 1), {
+      ok: false,
+      reason: 'not-enough-matter',
+    });
+  });
+});
+
+describe('group upgrades', () => {
+  it('make every worker walk faster, including those hired later', () => {
+    let state = bought(upgradeSpeed(crew(2), Infinity));
+    state = bought(hireWorker(state, Infinity));
+    const leg = legMs(1);
+    assert.ok(leg < LEG_MS);
+    const { state: after, grams } = tickWorkers(state, 2 * leg, 1);
+    assert.equal(grams, 3);
+    assert.ok(after.workers.every((worker) => worker.trips === 1));
+  });
+
+  it('keep the progress of workers on their way', () => {
+    let state = tickWorkers(crew(1), LEG_MS / 2, 1).state;
+    state = bought(upgradeSpeed(state, Infinity));
+    assert.equal(state.workers[0]!.phase, 'aller');
+    assert.equal(phaseProgress(state, state.workers[0]!), 0.5);
+  });
+
+  it('cost matter, more at each level', () => {
+    const result = upgradeSpeed(newWorkers(), speedUpgradePrice(0));
+    assert.ok(result.ok);
+    assert.equal(result.matter, 0);
+    assert.equal(result.state.speedLevel, 1);
+    assert.ok(speedUpgradePrice(1) > speedUpgradePrice(0));
+    assert.deepEqual(upgradeSpeed(newWorkers(), 0), { ok: false, reason: 'not-enough-matter' });
+  });
+
+  it('give the whole crew the next tool, at the price of the catalog', () => {
+    const result = upgradeWorkerTool(crew(2), 600, 500);
+    assert.ok(result.ok);
+    assert.equal(result.state.toolLevel, 1);
+    assert.equal(result.matter, 100);
+    assert.deepEqual(upgradeWorkerTool(crew(2), 499, 500), {
+      ok: false,
+      reason: 'not-enough-matter',
+    });
+  });
+});
