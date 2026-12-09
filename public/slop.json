@@ -1,0 +1,27 @@
+{
+  "slop": "<slug>",
+  "events": {
+    "x.gauge_filled": {
+      "description": "La jauge est pleine",
+      "payload": { "clicks": "number", "duration_s": "number" }
+    }
+  },
+  "leaderboards": [
+    {
+      "id": "fastest",
+      "title": "Plus rapides",
+      "event": "game_completed",
+      "field": "duration_s",
+      "order": "asc"
+    }
+  ],
+  "community_goals": [
+    {
+      "id": "gauges",
+      "title": "Jauges remplies par la commu",
+      "event": "x.gauge_filled",
+      "aggregate": "count",
+      "target": 1000
+    }
+  ]
+}

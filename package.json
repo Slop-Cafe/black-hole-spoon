@@ -1,0 +1,23 @@
+{
+  "name": "slop-template",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Modèle de jeu slop-cafe : Vite + TypeScript, SDK, sauvegarde exportable, déploiement continu.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc",
+    "test": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.mjs\"",
+    "commits": "node scripts/commits.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

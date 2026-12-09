@@ -1,0 +1,57 @@
+# Builds the game and deploys it to slop-cafe on every push to main.
+#
+# Nothing to configure per repository:
+# - the slug of the slop is the repository name (`Slop-Cafe/<slug>`);
+# - DEPLOY_TOKEN (secret) and SLOP_CAFE_URL (variable) are set once on the Slop-Cafe organization,
+#   and only public repositories can read them on the GitHub Free plan.
+#
+# In the template repository itself (slop-template), the game is tested and built but not deployed:
+# the template is not a slop.
+name: Déploiement
+
+on:
+  push:
+    branches: [main]
+    # A push that only touches the spec or the GitHub templates does not change the game.
+    paths-ignore:
+      - SPEC.md
+      - .github/ISSUE_TEMPLATE/**
+      - .github/pull_request_template.md
+  workflow_dispatch:
+
+# One deploy at a time, in push order.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: commits.json feeds the end credits.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      # Typecheck, then the static build in dist/.
+      - run: npm run build
+
+      # scripts/deploy.sh: `node scripts/commits.mjs > commits.json`, `tar -czf build.tgz -C dist .`,
+      # then POST $SLOP_CAFE_URL/api/slops/<slug>/builds with the bearer token, hash, archive,
+      # commits and notes (subject of the last commit). A hash already deployed (HTTP 409) is not an
+      # error: build URLs are immutable.
+      - name: Déploiement sur slop-cafe
+        if: github.event.repository.name != 'slop-template'
+        run: scripts/deploy.sh
+        env:
+          SLOP_CAFE_URL: ${{ vars.SLOP_CAFE_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          SLUG: ${{ github.event.repository.name }}
+          HASH: ${{ github.sha }}

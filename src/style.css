@@ -1,0 +1,149 @@
+:root {
+  --bg: #f4f2fa;
+  --fg: #1e1a2e;
+  --muted: #6b6585;
+  --accent: #5a3fc0;
+  --fill: #6a4bd8;
+  --track: #ffffff;
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15121f;
+    --fg: #ece8fa;
+    --muted: #a59fc0;
+    --accent: #b3a1ff;
+    --fill: #9d86ff;
+    --track: #241d36;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1 {
+  margin-bottom: 0.25rem;
+}
+
+.premise,
+.note {
+  color: var(--muted);
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.play {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin: 2rem 0;
+}
+
+.gauge {
+  width: 100%;
+  max-width: 24rem;
+  height: 1.5rem;
+  border: 3px solid var(--fg);
+  border-radius: 1rem;
+  background: var(--track);
+  overflow: hidden;
+}
+
+#fill {
+  width: 0;
+  height: 100%;
+  background: var(--fill);
+  transition: width 0.1s ease-out;
+}
+
+.counter {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+#click {
+  font-size: 1.25rem;
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.timer {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-height: 1.5em;
+  margin: 0;
+}
+
+.end {
+  border-top: 2px dashed var(--muted);
+  padding-top: 1rem;
+}
+
+.credits {
+  list-style: none;
+  padding: 0;
+}
+
+.credits li {
+  margin-bottom: 0.75rem;
+}
+
+.credits p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.job-title {
+  font-style: italic;
+}
+
+.badge {
+  font-size: 0.75rem;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: var(--bg);
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 2rem;
+}
+
+footer .note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.import input {
+  display: block;
+  margin-top: 0.25rem;
+}

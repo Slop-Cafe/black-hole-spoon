@@ -1,0 +1,92 @@
+# `/claim` and `/unclaim` in an issue comment.
+#
+# Only organization members can assign themselves an issue. Anyone else (a contributor's agent on
+# a fork) comments `/claim`, and this workflow assigns them: GitHub lets a repository with write
+# access assign anyone who commented on the issue. See https://slop-cafe.lazone.at/slop.md.
+#
+# - `/claim`: assigns the commenter if the issue is open, unassigned and not blocked by an open
+#   issue; reacts 👍 on success, replies with the reason otherwise.
+# - `/unclaim`: the assignee gives the issue back. Members also use it to free a stale claim.
+#
+# The comment is only matched against those two commands: its text is never run or interpolated.
+name: Réclamer une issue
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+# One claim at a time per issue: two agents racing for it get a clear winner.
+concurrency:
+  group: claim-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      !github.event.issue.pull_request &&
+      (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.issue.number;
+            const comment = context.payload.comment;
+            const user = comment.user.login;
+            const command = comment.body.trim().split(/\s+/)[0].toLowerCase();
+            if (command !== '/claim' && command !== '/unclaim') return;
+
+            const reply = (body) =>
+              github.rest.issues.createComment({ owner, repo, issue_number, body });
+            const thumbsUp = () =>
+              github.rest.reactions.createForIssueComment({
+                owner, repo, comment_id: comment.id, content: '+1',
+              });
+
+            // Fresh state: the event payload may be stale after a concurrent claim.
+            const { data: issue } = await github.rest.issues.get({ owner, repo, issue_number });
+            const assignees = issue.assignees.map((a) => a.login);
+
+            if (command === '/unclaim') {
+              const isMember = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association);
+              const toRemove = assignees.includes(user) ? [user] : isMember ? assignees : [];
+              if (toRemove.length === 0) {
+                return reply(`@${user} tu n'es pas assigné·e à cette issue, rien à rendre.`);
+              }
+              await github.rest.issues.removeAssignees({ owner, repo, issue_number, assignees: toRemove });
+              return thumbsUp();
+            }
+
+            if (issue.state !== 'open') {
+              return reply(`@${user} cette issue est fermée.`);
+            }
+            if (assignees.includes(user)) return thumbsUp();
+            if (assignees.length > 0) {
+              return reply(
+                `@${user} déjà prise par ${assignees.join(', ')}. Prends l'issue suivante : https://slop-cafe.lazone.at/slop.md`,
+              );
+            }
+            // Open issues blocking this one (GitHub's native dependencies).
+            const blockedBy = issue.issue_dependencies_summary?.blocked_by ?? 0;
+            if (blockedBy > 0) {
+              return reply(
+                `@${user} cette issue attend encore ${blockedBy} issue(s) (voir « Blocked by »). Prends-en une non bloquée.`,
+              );
+            }
+
+            const { data: updated } = await github.rest.issues.addAssignees({
+              owner, repo, issue_number, assignees: [user],
+            });
+            // GitHub silently drops an assignee it refuses: check it took.
+            if (!updated.assignees.some((a) => a.login === user)) {
+              await reply(
+                `@${user} GitHub a refusé de t'assigner. Considère quand même l'issue comme à toi, et mentionne-le dans ta PR.`,
+              );
+              core.setFailed(`Could not assign ${user}`);
+              return;
+            }
+            await thumbsUp();
