@@ -3,14 +3,26 @@
  * click. The matter taken out goes to the player's stock. The run ends when the hole is empty.
  *
  * Each click takes the capacity of the tool in hand; better tools are bought with matter
- * (`tools.ts`, D2 in SPEC.md).
+ * (`tools.ts`, D2 in SPEC.md). Workers hired with matter walk to the hole and back on their own,
+ * and dump their load into the stock (`workers.ts`, D3); {@link tick} moves them on.
  *
  * Keep the rules pure (the clock is passed in) so they stay easy to test, and keep the save format
  * in one place. `main.ts` wires them to the page and to the slop-cafe SDK.
  * @module
  */
 
-import { buyNextTool, TOOLS } from './tools.ts';
+import { STARTING_HOUSING } from './buildings.ts';
+import { buyNextTool, nextTool, TOOLS, toolPrice } from './tools.ts';
+import {
+  hireWorker as hireCrewWorker,
+  newWorkers,
+  tickWorkers,
+  upgradeSpeed,
+  upgradeWorkerTool,
+  type Worker,
+  type WorkerPhase,
+  type WorkersState,
+} from './workers.ts';
 
 /** Mass of the black hole at the start of a run, in grams (10^15 g, D1 in SPEC.md). */
 export const START_MASS = 1e15;
@@ -22,8 +34,11 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
   { name: 'removed-1kt', grams: 1e9 },
 ];
 
+/** Workers the player can house for now: the starting shack (buildings come in another issue). */
+export const HOUSING = STARTING_HOUSING;
+
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -36,6 +51,13 @@ export interface GameState {
   matter: number;
   /** Tier of the tool in hand, an index in {@link TOOLS} (0: the teaspoon). */
   tool: number;
+  /** The crew: each worker on their way, and the upgrades of the whole group. */
+  workers: WorkersState;
+  /**
+   * Time of the last {@link tick} (ms since epoch), null before the first one of this session. Not
+   * read back by {@link importSave}: time spent with the game closed is not caught up.
+   */
+  tickedAt: number | null;
   /** Time of the first click of the current run (ms since epoch), null before it. */
   startedAt: number | null;
   /** Time the hole was emptied, null while it is not empty. */
@@ -64,6 +86,8 @@ export function newGame(startMass = START_MASS): GameState {
     mass: startMass,
     matter: 0,
     tool: 0,
+    workers: newWorkers(),
+    tickedAt: null,
     startedAt: null,
     completedAt: null,
     runs: 0,
@@ -85,6 +109,11 @@ export function gramsPerClick(state: GameState): number {
   return TOOLS[state.tool]?.capacityG ?? 0;
 }
 
+/** Grams a worker brings back from each trip: the capacity of the crew's tool. */
+export function gramsPerTrip(state: GameState): number {
+  return TOOLS[state.workers.toolLevel]?.capacityG ?? 0;
+}
+
 /** Seconds between the first and the last click of the current run, rounded to 1/100 s. */
 export function runDurationS(state: GameState, now: number): number {
   if (state.startedAt === null) return 0;
@@ -93,13 +122,11 @@ export function runDurationS(state: GameState, now: number): number {
 }
 
 /**
- * One click on the black hole: takes {@link gramsPerClick} grams (or what is left) and
- * adds them to the stock. A completed run ignores clicks until {@link restart}.
+ * Takes `grams` (or what is left) out of the hole into the stock, at `now`: milestones, and the end
+ * of the run when the hole is empty. Shared by clicks and workers.
  */
-export function click(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
-  if (isComplete(state)) return { state, events: [] };
-
-  const taken = Math.min(gramsPerClick(state), state.mass);
+function take(state: GameState, grams: number, now: number): { state: GameState; events: GameEvent[] } {
+  const taken = Math.min(grams, state.mass);
   const next: GameState = {
     ...state,
     mass: state.mass - taken,
@@ -129,6 +156,28 @@ export function click(state: GameState, now: number): { state: GameState; events
 }
 
 /**
+ * One click on the black hole: takes {@link gramsPerClick} grams (or what is left) and
+ * adds them to the stock. A completed run ignores clicks until {@link restart}.
+ */
+export function click(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
+  if (isComplete(state)) return { state, events: [] };
+  return take(state, gramsPerClick(state), now);
+}
+
+/**
+ * Moves the workers on to `now`, and takes from the hole what they dumped since the last tick. The
+ * first tick of a session only starts the clock: a closed game does not progress, but a tab left in
+ * the background catches up on its next tick. A completed run does not move.
+ */
+export function tick(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
+  if (isComplete(state)) return { state, events: [] };
+  const dtMs = state.tickedAt === null ? 0 : now - state.tickedAt;
+  const crew = tickWorkers(state.workers, dtMs, gramsPerTrip(state));
+  const next: GameState = { ...state, workers: crew.state, tickedAt: now };
+  return crew.grams > 0 ? take(next, crew.grams, now) : { state: next, events: [] };
+}
+
+/**
  * Buys the next tool with matter from the stock. `tier` in the event is the tier number of SPEC.md
  * (1 for the teaspoon, 11 for the supertanker). Nothing happens at the last tier, without enough
  * matter, or once the run is complete.
@@ -143,6 +192,43 @@ export function buyTool(state: GameState): { state: GameState; events: GameEvent
   };
 }
 
+/** True when the crew is full: every bed of the housing is taken. */
+export function crewIsFull(state: GameState): boolean {
+  return state.workers.workers.length >= HOUSING;
+}
+
+/** Price of the crew's next tool, or null when they already have the best one. */
+export function crewToolPrice(state: GameState): number | null {
+  return nextTool(state.workers.toolLevel) === null ? null : toolPrice(state.workers.toolLevel + 1);
+}
+
+/** Applies a purchase of the crew with matter from the stock, or leaves the state as it is. */
+function payCrew(
+  state: GameState,
+  buy: (workers: WorkersState, matter: number) => ReturnType<typeof hireCrewWorker>,
+): GameState {
+  if (isComplete(state)) return state;
+  const result = buy(state.workers, state.matter);
+  return result.ok ? { ...state, workers: result.state, matter: result.matter } : state;
+}
+
+/** Hires a worker, within the {@link HOUSING} limit. */
+export function hireWorker(state: GameState): GameState {
+  return crewIsFull(state) ? state : payCrew(state, hireCrewWorker);
+}
+
+/** Makes the whole crew, present and future, walk faster. */
+export function upgradeCrewSpeed(state: GameState): GameState {
+  return payCrew(state, upgradeSpeed);
+}
+
+/** Gives the whole crew, present and future, the next tool of the catalog. */
+export function upgradeCrewTool(state: GameState): GameState {
+  const price = crewToolPrice(state);
+  if (price === null) return state;
+  return payCrew(state, (workers, matter) => upgradeWorkerTool(workers, matter, price));
+}
+
 /** Starts a new run from the same starting mass, with a teaspoon again. Keeps the completed runs and the best time. */
 export function restart(state: GameState): GameState {
   return { ...newGame(state.startMass), runs: state.runs, bestDurationS: state.bestDurationS };
@@ -151,6 +237,31 @@ export function restart(state: GameState): GameState {
 /** The save as pretty JSON, ready to download. */
 export function exportSave(state: GameState): string {
   return `${JSON.stringify(state, null, 2)}\n`;
+}
+
+const PHASES: readonly WorkerPhase[] = ['aller', 'retour', 'clope'];
+
+/** Reads the crew of a save, throwing a message for the player if it is broken. */
+function readWorkers(raw: unknown): WorkersState {
+  const invalid = (): never => {
+    throw new Error('Champ « workers » invalide.');
+  };
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : invalid();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return invalid();
+  const crew = raw as Record<string, unknown>;
+  if (!Array.isArray(crew.workers)) return invalid();
+  const workers = crew.workers.map((item: unknown): Worker => {
+    if (typeof item !== 'object' || item === null) return invalid();
+    const worker = item as Record<string, unknown>;
+    const phase = PHASES.find((candidate) => candidate === worker.phase) ?? invalid();
+    const elapsedMs = worker.elapsedMs;
+    if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs) || elapsedMs < 0) invalid();
+    return { phase, elapsedMs: elapsedMs as number, trips: count(worker.trips) };
+  });
+  const toolLevel = count(crew.toolLevel);
+  if (toolLevel >= TOOLS.length) invalid();
+  return { workers, speedLevel: count(crew.speedLevel), toolLevel };
 }
 
 /**
@@ -175,8 +286,8 @@ export function importSave(text: string): GameState {
       "Cette sauvegarde vient de l'ancienne jauge (version 1) : elle ne sert plus avec le trou noir. Commence une nouvelle partie.",
     );
   }
-  // Version 2 had no tool catalog: every click took 1 g, with the teaspoon.
-  if (save.version !== SAVE_VERSION && save.version !== 2) {
+  // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no workers.
+  if (save.version !== SAVE_VERSION && save.version !== 2 && save.version !== 3) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
@@ -204,6 +315,8 @@ export function importSave(text: string): GameState {
     mass: amount('mass'),
     matter: amount('matter'),
     tool: save.version === 2 ? 0 : count('tool'),
+    workers: save.version === SAVE_VERSION ? readWorkers(save.workers) : newWorkers(),
+    tickedAt: null,
     startedAt: optional('startedAt'),
     completedAt: optional('completedAt'),
     runs: count('runs'),
