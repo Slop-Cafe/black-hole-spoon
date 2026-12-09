@@ -116,7 +116,8 @@ button:disabled {
   margin: 0;
 }
 
-.crew {
+.crew,
+.site {
   margin-top: 2rem;
 }
 

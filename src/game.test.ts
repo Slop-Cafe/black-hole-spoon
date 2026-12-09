@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  buildBuilding,
+  buildRefinery,
   buyTool,
   click,
   exportSave,
@@ -9,7 +11,7 @@ import {
   gramsPerClick,
   gramsPerTrip,
   hireWorker,
-  HOUSING,
+  housing,
   importSave,
   newGame,
   remainingFraction,
@@ -19,6 +21,7 @@ import {
   upgradeCrewSpeed,
   upgradeCrewTool,
 } from './game.ts';
+import { BUILDINGS, newBuildings, REFINERY_BASE_PRICE } from './buildings.ts';
 import { TOOLS, toolPrice } from './tools.ts';
 import { BREAK_MS, LEG_MS, newWorkers, workerPrice } from './workers.ts';
 
@@ -171,9 +174,9 @@ describe('workers', () => {
     assert.deepEqual(hireWorker(broke), broke);
   });
 
-  it('houses 5 workers at most', () => {
-    const state = hired(HOUSING + 2);
-    assert.equal(HOUSING, 5);
+  it('houses 5 workers at most in the starting shack', () => {
+    const state = hired(7);
+    assert.equal(housing(state), 5);
     assert.equal(state.workers.workers.length, 5);
   });
 
@@ -244,6 +247,52 @@ describe('workers', () => {
   });
 });
 
+describe('refineries and buildings', () => {
+  it('builds a refinery with matter', () => {
+    const state = buildRefinery({ ...newGame(), matter: REFINERY_BASE_PRICE + 7 });
+    assert.equal(state.buildings.refineries, 1);
+    assert.equal(state.matter, 7);
+    const broke = { ...newGame(), matter: REFINERY_BASE_PRICE - 1 };
+    assert.deepEqual(buildRefinery(broke), broke);
+  });
+
+  it('turns matter into refined matter on each tick', () => {
+    const start = { ...newGame(), startedAt: 0, matter: 1e6, buildings: { ...newBuildings(), refineries: 2 } };
+    let state = tick(start, 0).state;
+    state = tick(state, 5_000).state;
+    assert.equal(state.refined, 10);
+    assert.equal(state.matter, 1e6 - 10_000);
+    assert.equal(state.mass, START_MASS);
+  });
+
+  it('refines nothing without matter, and never more than the stock', () => {
+    const start = { ...newGame(), startedAt: 0, matter: 1_500, buildings: { ...newBuildings(), refineries: 1 } };
+    const state = tick(tick(start, 0).state, 60_000).state;
+    assert.equal(state.matter, 0);
+    assert.equal(state.refined, 1.5);
+    assert.deepEqual(tick(state, 120_000).state.refined, 1.5);
+  });
+
+  it('builds a building with refined matter, which lets the crew grow', () => {
+    const [first] = BUILDINGS;
+    assert.ok(first);
+    const full = { ...hired(5), refined: first.priceRefinedG + 3, matter: 1e9 };
+    assert.deepEqual(hireWorker(full), full);
+    const state = buildBuilding(full, first.id);
+    assert.equal(state.refined, 3);
+    assert.equal(state.matter, 1e9);
+    assert.equal(housing(state), 5 + first.housing);
+    assert.equal(hireWorker(state).workers.workers.length, 6);
+  });
+
+  it('builds nothing without enough refined matter', () => {
+    const [first] = BUILDINGS;
+    assert.ok(first);
+    const broke = { ...newGame(), matter: 1e12, refined: first.priceRefinedG - 1 };
+    assert.deepEqual(buildBuilding(broke, first.id), broke);
+  });
+});
+
 describe('restart', () => {
   it('starts a new run from the same mass and keeps the record', () => {
     const first = clickMany(newGame(100), 100, 0, 100).state;
@@ -282,12 +331,14 @@ describe('save', () => {
       bestDurationS: 12.5,
     };
     assert.deepEqual(importSave(JSON.stringify(v2)), {
-      version: 4,
+      version: 5,
       startMass: 1e15,
       mass: 1e15 - 42,
       matter: 42,
       tool: 0,
       workers: newWorkers(),
+      buildings: newBuildings(),
+      refined: 0,
       tickedAt: null,
       startedAt: 1_000,
       completedAt: null,
@@ -299,11 +350,35 @@ describe('save', () => {
   it('converts a save of version 3 with no worker', () => {
     const v3 = { ...JSON.parse(exportSave({ ...newGame(), tool: 2 })), version: 3 };
     delete v3.workers;
+    delete v3.buildings;
+    delete v3.refined;
     delete v3.tickedAt;
     const state = importSave(JSON.stringify(v3));
-    assert.equal(state.version, 4);
+    assert.equal(state.version, 5);
     assert.equal(state.tool, 2);
     assert.deepEqual(state.workers, newWorkers());
+  });
+
+  it('converts a save of version 4 with no refinery nor building, and keeps the crew', () => {
+    const crewed = hired(2);
+    const v4 = { ...JSON.parse(exportSave(crewed)), version: 4 };
+    delete v4.buildings;
+    delete v4.refined;
+    const state = importSave(JSON.stringify(v4));
+    assert.equal(state.version, 5);
+    assert.deepEqual(state.workers, crewed.workers);
+    assert.deepEqual(state.buildings, newBuildings());
+    assert.equal(state.refined, 0);
+  });
+
+  it('round-trips refineries, buildings and refined matter', () => {
+    const [first] = BUILDINGS;
+    assert.ok(first);
+    const built = buildBuilding(
+      { ...buildRefinery({ ...newGame(), startedAt: 0, matter: 2e6 }), refined: 1e3 },
+      first.id,
+    );
+    assert.deepEqual(importSave(exportSave(built)), built);
   });
 
   it('keeps the crew but not the clock: no progress while the game is closed', () => {
@@ -324,7 +399,7 @@ describe('save', () => {
   it('rejects broken saves with a readable message', () => {
     assert.throws(() => importSave('nope'), /pas du JSON/);
     assert.throws(() => importSave('[]'), /objet JSON/);
-    assert.throws(() => importSave('{"version":5}'), /Version de sauvegarde inconnue/);
+    assert.throws(() => importSave('{"version":6}'), /Version de sauvegarde inconnue/);
     const valid = JSON.parse(exportSave(newGame()));
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: -1 })), /mass/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, matter: 'beaucoup' })), /matter/);
@@ -335,5 +410,8 @@ describe('save', () => {
     assert.throws(() => importSave(JSON.stringify({ ...valid, workers: [] })), /workers/);
     const crew = { workers: [{ phase: 'sieste', elapsedMs: 0, trips: 0 }], speedLevel: 0, toolLevel: 0 };
     assert.throws(() => importSave(JSON.stringify({ ...valid, workers: crew })), /workers/);
+    const castle = { refineries: 0, buildings: { castle: 1 } };
+    assert.throws(() => importSave(JSON.stringify({ ...valid, buildings: castle })), /buildings/);
+    assert.throws(() => importSave(JSON.stringify({ ...valid, refined: -1 })), /refined/);
   });
 });
