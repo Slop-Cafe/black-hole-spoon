@@ -1,9 +1,9 @@
 {
   "slop": "black-hole-spoon",
   "events": {
-    "x.gauge_filled": {
-      "description": "La jauge est pleine",
-      "payload": { "clicks": "number", "duration_s": "number" }
+    "x.hole_emptied": {
+      "description": "Le trou noir est vide",
+      "payload": { "duration_s": "number" }
     }
   },
   "leaderboards": [
@@ -17,9 +17,9 @@
   ],
   "community_goals": [
     {
-      "id": "gauges",
-      "title": "Jauges remplies par la commu",
-      "event": "x.gauge_filled",
+      "id": "holes",
+      "title": "Trous noirs vidés par la commu",
+      "event": "x.hole_emptied",
       "aggregate": "count",
       "target": 1000
     }

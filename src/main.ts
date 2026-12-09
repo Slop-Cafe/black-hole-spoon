@@ -5,16 +5,19 @@
  */
 
 import './style.css';
+import { drawBlackHole } from './blackhole.ts';
+import { formatGrams } from './format.ts';
 import {
   click,
   exportSave,
   type GameState,
-  GOAL,
   importSave,
   isComplete,
   newGame,
+  remainingFraction,
   restart,
   runDurationS,
+  START_MASS,
 } from './game.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
@@ -22,6 +25,15 @@ const DEV_BUILD = '0000000';
 
 /** True when served by slop-cafe, at `/play/:slug/b/:hash/`. */
 const onSlopCafe = /\/play\/[^/]+\/b\/[^/]+\//.test(location.pathname);
+
+/**
+ * Test mode: `?mass=100` starts from a small black hole, to reach the end screen in a few clicks.
+ * It keeps its own save, so the real run is left alone.
+ */
+const testMass = ((): number | null => {
+  const value = Math.floor(Number(new URLSearchParams(location.search).get('mass')));
+  return Number.isFinite(value) && value >= 1 ? Math.min(value, START_MASS) : null;
+})();
 
 /** The parts of `slop.json` the page uses. */
 interface ManifestInfo {
@@ -38,10 +50,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
 const ui = {
   player: $('player'),
   login: $<HTMLButtonElement>('login'),
-  fill: $('fill'),
-  clicks: $('clicks'),
-  goal: $('goal'),
-  click: $<HTMLButtonElement>('click'),
+  hole: $<HTMLButtonElement>('hole'),
+  canvas: $<HTMLCanvasElement>('blackhole'),
+  mass: $('mass'),
+  matter: $('matter'),
   timer: $('timer'),
   end: $('end'),
   result: $('result'),
@@ -60,7 +72,7 @@ const ui = {
 let manifest: ManifestInfo | null = null;
 /** localStorage key, per slop: games served from the same origin must not share saves. */
 let saveKey = 'slop.save';
-let state = newGame();
+let state = newGame(testMass ?? START_MASS);
 
 // ---------------------------------------------------------------------------
 // Save
@@ -69,9 +81,12 @@ let state = newGame();
 function loadState(): GameState {
   try {
     const saved = localStorage.getItem(saveKey);
-    if (saved) return importSave(saved);
+    if (saved) {
+      const loaded = importSave(saved);
+      if (testMass === null || loaded.startMass === testMass) return loaded;
+    }
   } catch {}
-  return newGame();
+  return newGame(testMass ?? START_MASS);
 }
 
 function save(): void {
@@ -113,10 +128,10 @@ function seconds(value: number): string {
 }
 
 function render(): void {
-  ui.goal.textContent = String(GOAL);
-  ui.clicks.textContent = String(state.clicks);
-  ui.fill.style.width = `${(state.clicks / GOAL) * 100}%`;
-  ui.click.disabled = isComplete(state);
+  ui.mass.textContent = formatGrams(state.mass);
+  ui.matter.textContent = formatGrams(state.matter);
+  drawBlackHole(ui.canvas, remainingFraction(state));
+  ui.hole.disabled = isComplete(state);
   ui.end.hidden = !isComplete(state);
   ui.timer.textContent = state.startedAt === null ? '' : seconds(runDurationS(state, Date.now()));
   if (isComplete(state)) {
@@ -213,7 +228,7 @@ async function showCredits(): Promise<void> {
 // Events
 // ---------------------------------------------------------------------------
 
-ui.click.addEventListener('click', () => {
+ui.hole.addEventListener('click', () => {
   const result = click(state, Date.now());
   state = result.state;
   if (manifest) for (const event of result.events) window.Slop?.event(event.type, event.payload);
@@ -228,6 +243,7 @@ ui.restart.addEventListener('click', () => {
   render();
 });
 
+window.addEventListener('resize', () => drawBlackHole(ui.canvas, remainingFraction(state)));
 ui.login.addEventListener('click', () => window.Slop?.login());
 ui.exportButton.addEventListener('click', downloadSave);
 ui.importInput.addEventListener('change', () => {
@@ -258,6 +274,7 @@ async function loadManifest(): Promise<ManifestInfo | null> {
 async function start(): Promise<void> {
   manifest = await loadManifest();
   if (manifest) saveKey = `${manifest.slop}.save`;
+  if (testMass !== null) saveKey += '.test';
   state = loadState();
   render();
 

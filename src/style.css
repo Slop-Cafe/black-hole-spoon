@@ -3,8 +3,6 @@
   --fg: #1e1a2e;
   --muted: #6b6585;
   --accent: #5a3fc0;
-  --fill: #6a4bd8;
-  --track: #ffffff;
   color-scheme: light dark;
   font-family: system-ui, sans-serif;
 }
@@ -15,8 +13,6 @@
     --fg: #ece8fa;
     --muted: #a59fc0;
     --accent: #b3a1ff;
-    --fill: #9d86ff;
-    --track: #241d36;
   }
 }
 
@@ -63,33 +59,42 @@ button:disabled {
   margin: 2rem 0;
 }
 
-.gauge {
+.hole {
   width: 100%;
   max-width: 24rem;
-  height: 1.5rem;
-  border: 3px solid var(--fg);
-  border-radius: 1rem;
-  background: var(--track);
-  overflow: hidden;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
 }
 
-#fill {
-  width: 0;
+.hole canvas {
+  display: block;
+  width: 100%;
   height: 100%;
-  background: var(--fill);
-  transition: width 0.1s ease-out;
+}
+
+.hole:active canvas {
+  transform: scale(0.98);
 }
 
 .counter {
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 2rem;
   margin: 0;
+  text-align: center;
 }
 
-#click {
-  font-size: 1.25rem;
-  background: var(--accent);
-  color: var(--bg);
+.counter dt {
+  color: var(--muted);
+}
+
+.counter dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .timer {
