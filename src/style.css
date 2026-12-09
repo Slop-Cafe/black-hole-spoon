@@ -116,6 +116,17 @@ button:disabled {
   margin: 0;
 }
 
+.crew {
+  margin-top: 2rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
 .end {
   border-top: 2px dashed var(--muted);
   padding-top: 1rem;

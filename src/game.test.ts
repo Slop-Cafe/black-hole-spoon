@@ -7,13 +7,20 @@ import {
   type GameEvent,
   type GameState,
   gramsPerClick,
+  gramsPerTrip,
+  hireWorker,
+  HOUSING,
   importSave,
   newGame,
   remainingFraction,
   restart,
   START_MASS,
+  tick,
+  upgradeCrewSpeed,
+  upgradeCrewTool,
 } from './game.ts';
 import { TOOLS, toolPrice } from './tools.ts';
+import { BREAK_MS, LEG_MS, newWorkers, workerPrice } from './workers.ts';
 
 /** Clicks `count` times, one every `stepMs`, from `start`. */
 function clickMany(state: GameState, count: number, start = 1_000, stepMs = 100) {
@@ -137,6 +144,106 @@ describe('buyTool', () => {
   });
 });
 
+/** A started run with `count` workers hired, and nothing left in stock. */
+function hired(count: number, startMass = START_MASS): GameState {
+  let state: GameState = { ...newGame(startMass), startedAt: 0, matter: 1e6 };
+  for (let i = 0; i < count; i++) state = hireWorker(state);
+  return { ...state, matter: 0 };
+}
+
+/** Ticks every `stepMs` from `from` to `to`. */
+function tickMany(state: GameState, from: number, to: number, stepMs = 100) {
+  const events: GameEvent[] = [];
+  for (let now = from; now <= to; now += stepMs) {
+    const result = tick(state, now);
+    state = result.state;
+    events.push(...result.events);
+  }
+  return { state, events };
+}
+
+describe('workers', () => {
+  it('hires workers with matter, at a growing price', () => {
+    const state = hireWorker({ ...newGame(), matter: workerPrice(0) + 5 });
+    assert.equal(state.workers.workers.length, 1);
+    assert.equal(state.matter, 5);
+    const broke = { ...newGame(), matter: workerPrice(0) - 1 };
+    assert.deepEqual(hireWorker(broke), broke);
+  });
+
+  it('houses 5 workers at most', () => {
+    const state = hired(HOUSING + 2);
+    assert.equal(HOUSING, 5);
+    assert.equal(state.workers.workers.length, 5);
+  });
+
+  it('starts the clock on the first tick, without progress', () => {
+    const { state } = tick(hired(1), 50_000);
+    assert.equal(state.tickedAt, 50_000);
+    assert.equal(state.matter, 0);
+    assert.equal(state.workers.workers[0]?.elapsedMs, 0);
+  });
+
+  it('brings a load back at the end of each round trip, not before', () => {
+    let state = tick(hired(1), 0).state;
+    state = tick(state, 2 * LEG_MS - 1).state;
+    assert.equal(state.matter, 0);
+    state = tick(state, 2 * LEG_MS).state;
+    assert.equal(state.matter, gramsPerTrip(state));
+    assert.equal(state.mass, START_MASS - 1);
+  });
+
+  it('smokes for 20 s after 10 trips, bringing nothing, then goes back to work', () => {
+    const cycle = 10 * 2 * LEG_MS;
+    let state = tickMany(tick(hired(1), 0).state, 0, cycle).state;
+    assert.equal(state.matter, 10);
+    assert.equal(state.workers.workers[0]?.phase, 'clope');
+    state = tickMany(state, cycle, cycle + BREAK_MS + 2 * LEG_MS - 100).state;
+    assert.equal(state.matter, 10);
+    state = tick(state, cycle + BREAK_MS + 2 * LEG_MS).state;
+    assert.equal(state.matter, 11);
+  });
+
+  it('catches up in one tick after a while in the background', () => {
+    const start = tick(hired(2), 0).state;
+    const slow = tickMany(start, 0, 120_000, 250).state;
+    const fast = tick(start, 120_000).state;
+    assert.equal(fast.matter, slow.matter);
+    assert.deepEqual(fast.workers, slow.workers);
+  });
+
+  it('upgrades the whole crew, workers hired later included', () => {
+    let state = { ...hired(2), matter: 1e9 };
+    state = upgradeCrewSpeed(upgradeCrewTool(state));
+    assert.equal(state.workers.speedLevel, 1);
+    assert.equal(state.workers.toolLevel, 1);
+    assert.equal(state.matter, 1e9 - toolPrice(1) - 1_000);
+    state = hireWorker(state);
+    assert.equal(state.workers.workers.length, 3);
+    // Every worker, the new one too, brings the tablespoon's 25 g, at the faster pace.
+    state = tick(tick({ ...state, matter: 0 }, 0).state, 8_000).state;
+    assert.equal(state.matter, 3 * 25);
+  });
+
+  it('gives the crew no tool past the supertanker', () => {
+    const state = { ...hired(1), matter: 1e15, workers: { ...newWorkers(), toolLevel: TOOLS.length - 1 } };
+    assert.deepEqual(upgradeCrewTool(state), state);
+  });
+
+  it('can empty the hole on their own and finish the run', () => {
+    const start = tick(hired(5, 20), 0).state;
+    const { state, events } = tick(start, 4 * 2 * LEG_MS);
+    assert.equal(state.mass, 0);
+    assert.equal(state.matter, 20);
+    assert.equal(state.completedAt, 4 * 2 * LEG_MS);
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ['game_completed', 'x.hole_emptied'],
+    );
+    assert.deepEqual(tick(state, 60_000), { state, events: [] });
+  });
+});
+
 describe('restart', () => {
   it('starts a new run from the same mass and keeps the record', () => {
     const first = clickMany(newGame(100), 100, 0, 100).state;
@@ -175,16 +282,38 @@ describe('save', () => {
       bestDurationS: 12.5,
     };
     assert.deepEqual(importSave(JSON.stringify(v2)), {
-      version: 3,
+      version: 4,
       startMass: 1e15,
       mass: 1e15 - 42,
       matter: 42,
       tool: 0,
+      workers: newWorkers(),
+      tickedAt: null,
       startedAt: 1_000,
       completedAt: null,
       runs: 1,
       bestDurationS: 12.5,
     });
+  });
+
+  it('converts a save of version 3 with no worker', () => {
+    const v3 = { ...JSON.parse(exportSave({ ...newGame(), tool: 2 })), version: 3 };
+    delete v3.workers;
+    delete v3.tickedAt;
+    const state = importSave(JSON.stringify(v3));
+    assert.equal(state.version, 4);
+    assert.equal(state.tool, 2);
+    assert.deepEqual(state.workers, newWorkers());
+  });
+
+  it('keeps the crew but not the clock: no progress while the game is closed', () => {
+    const playing = tick(tick(hired(3), 0).state, 7_000).state;
+    const loaded = importSave(exportSave(playing));
+    assert.deepEqual(loaded.workers, playing.workers);
+    assert.equal(loaded.tickedAt, null);
+    const reopened = tick(loaded, 10 * 60_000);
+    assert.equal(reopened.state.matter, loaded.matter);
+    assert.deepEqual(reopened.state.workers, loaded.workers);
   });
 
   it('refuses a save of the old gauge with a clear message', () => {
@@ -195,7 +324,7 @@ describe('save', () => {
   it('rejects broken saves with a readable message', () => {
     assert.throws(() => importSave('nope'), /pas du JSON/);
     assert.throws(() => importSave('[]'), /objet JSON/);
-    assert.throws(() => importSave('{"version":4}'), /Version de sauvegarde inconnue/);
+    assert.throws(() => importSave('{"version":5}'), /Version de sauvegarde inconnue/);
     const valid = JSON.parse(exportSave(newGame()));
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: -1 })), /mass/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, matter: 'beaucoup' })), /matter/);
@@ -203,5 +332,8 @@ describe('save', () => {
     assert.throws(() => importSave(JSON.stringify({ ...valid, tool: 1.5 })), /tool/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 2e15 })), /incohérente/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 0 })), /incohérente/);
+    assert.throws(() => importSave(JSON.stringify({ ...valid, workers: [] })), /workers/);
+    const crew = { workers: [{ phase: 'sieste', elapsedMs: 0, trips: 0 }], speedLevel: 0, toolLevel: 0 };
+    assert.throws(() => importSave(JSON.stringify({ ...valid, workers: crew })), /workers/);
   });
 });

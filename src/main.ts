@@ -10,10 +10,15 @@ import { formatGrams } from './format.ts';
 import {
   buyTool,
   click,
+  crewIsFull,
+  crewToolPrice,
   exportSave,
   type GameEvent,
   type GameState,
   gramsPerClick,
+  gramsPerTrip,
+  hireWorker,
+  HOUSING,
   importSave,
   isComplete,
   newGame,
@@ -21,8 +26,12 @@ import {
   restart,
   runDurationS,
   START_MASS,
+  tick,
+  upgradeCrewSpeed,
+  upgradeCrewTool,
 } from './game.ts';
 import { nextTool, TOOLS, toolPrice } from './tools.ts';
+import { legMs, speedUpgradePrice, workerPrice, workersOnBreak } from './workers.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -62,6 +71,16 @@ const ui = {
   toolCapacity: $('tool-capacity'),
   buyTool: $<HTMLButtonElement>('buy-tool'),
   shopNote: $('shop-note'),
+  crewCount: $('crew-count'),
+  crewHousing: $('crew-housing'),
+  crewBreak: $('crew-break'),
+  crewTool: $('crew-tool'),
+  crewToolCapacity: $('crew-tool-capacity'),
+  crewTrip: $('crew-trip'),
+  hire: $<HTMLButtonElement>('hire'),
+  crewSpeed: $<HTMLButtonElement>('crew-speed'),
+  crewToolUp: $<HTMLButtonElement>('crew-tool-up'),
+  crewNote: $('crew-note'),
   timer: $('timer'),
   end: $('end'),
   result: $('result'),
@@ -141,6 +160,7 @@ function render(): void {
   drawBlackHole(ui.canvas, remainingFraction(state));
   ui.hole.disabled = isComplete(state);
   renderShop();
+  renderCrew();
   ui.end.hidden = !isComplete(state);
   ui.timer.textContent = state.startedAt === null ? '' : seconds(runDurationS(state, Date.now()));
   if (isComplete(state)) {
@@ -164,6 +184,35 @@ function renderShop(): void {
   ui.shopNote.textContent = '';
 }
 
+function renderCrew(): void {
+  const crew = state.workers;
+  const done = isComplete(state);
+  const onBreak = workersOnBreak(crew);
+  ui.crewCount.textContent = String(crew.workers.length);
+  ui.crewHousing.textContent = String(HOUSING);
+  ui.crewBreak.textContent = onBreak === 0 ? 'aucun' : String(onBreak);
+  ui.crewTool.textContent = TOOLS[crew.toolLevel]?.name ?? '';
+  ui.crewToolCapacity.textContent = formatGrams(gramsPerTrip(state));
+  ui.crewTrip.textContent = `${((2 * legMs(crew.speedLevel)) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`;
+
+  const hirePrice = workerPrice(crew.workers.length);
+  ui.hire.textContent = `Embaucher · ${formatGrams(hirePrice)}`;
+  ui.hire.disabled = done || crewIsFull(state) || state.matter < hirePrice;
+  const speedPrice = speedUpgradePrice(crew.speedLevel);
+  ui.crewSpeed.textContent = `Marcher plus vite · ${formatGrams(speedPrice)}`;
+  ui.crewSpeed.disabled = done || state.matter < speedPrice;
+  const toolPriceForCrew = crewToolPrice(state);
+  const next = nextTool(crew.toolLevel);
+  ui.crewToolUp.hidden = toolPriceForCrew === null || next === null;
+  if (toolPriceForCrew !== null && next !== null) {
+    ui.crewToolUp.textContent = `Outil du groupe : ${next.name} · ${formatGrams(toolPriceForCrew)}`;
+    ui.crewToolUp.disabled = done || state.matter < toolPriceForCrew;
+  }
+  ui.crewNote.textContent = crewIsFull(state)
+    ? `La cabane est pleine : ${HOUSING} ouvriers au maximum.`
+    : '';
+}
+
 function renderPlayer(): void {
   const player = window.Slop?.player();
   if (!player || !manifest) {
@@ -178,8 +227,19 @@ function renderPlayer(): void {
   }
 }
 
+/**
+ * Game loop: moves the workers on and refreshes the page. A tab in the background ticks less often
+ * and catches up on its next tick; the first tick after loading only starts the workers' clock.
+ */
 setInterval(() => {
-  if (state.startedAt !== null && !isComplete(state)) render();
+  if (isComplete(state)) return;
+  const matterBefore = state.matter;
+  const result = tick(state, Date.now());
+  state = result.state;
+  send(result.events);
+  if (state.matter !== matterBefore) save();
+  if (state.startedAt !== null) render();
+  if (isComplete(state)) void showEndScreen();
 }, 100);
 
 // ---------------------------------------------------------------------------
@@ -272,6 +332,18 @@ ui.buyTool.addEventListener('click', () => {
   save();
   render();
 });
+
+for (const [button, buy] of [
+  [ui.hire, hireWorker],
+  [ui.crewSpeed, upgradeCrewSpeed],
+  [ui.crewToolUp, upgradeCrewTool],
+] as const) {
+  button.addEventListener('click', () => {
+    state = buy(state);
+    save();
+    render();
+  });
+}
 
 ui.restart.addEventListener('click', () => {
   state = restart(state);
