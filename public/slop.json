@@ -4,6 +4,10 @@
     "x.hole_emptied": {
       "description": "Le trou noir est vide",
       "payload": { "duration_s": "number" }
+    },
+    "x.tool_bought": {
+      "description": "Un outil est acheté ; tier est le palier de SPEC.md (2 : cuillère à soupe, 11 : supertanker)",
+      "payload": { "tier": "number" }
     }
   },
   "leaderboards": [

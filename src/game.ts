@@ -2,16 +2,18 @@
  * Game rules, without any DOM: a black hole of {@link START_MASS} grams, emptied one spoonful per
  * click. The matter taken out goes to the player's stock. The run ends when the hole is empty.
  *
+ * Each click takes the capacity of the tool in hand; better tools are bought with matter
+ * (`tools.ts`, D2 in SPEC.md).
+ *
  * Keep the rules pure (the clock is passed in) so they stay easy to test, and keep the save format
  * in one place. `main.ts` wires them to the page and to the slop-cafe SDK.
  * @module
  */
 
+import { buyNextTool, TOOLS } from './tools.ts';
+
 /** Mass of the black hole at the start of a run, in grams (10^15 g, D1 in SPEC.md). */
 export const START_MASS = 1e15;
-
-/** Grams taken by one click with the starting tool, the teaspoon. */
-export const TEASPOON_GRAMS = 1;
 
 /** Grams removed from the hole (in the current run) that send a `milestone` event. */
 export const MILESTONES: readonly { name: string; grams: number }[] = [
@@ -21,7 +23,7 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
 ];
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -32,8 +34,8 @@ export interface GameState {
   mass: number;
   /** Matter taken out of the hole and kept in stock, in grams. */
   matter: number;
-  /** Grams removed by one click. */
-  gramsPerClick: number;
+  /** Tier of the tool in hand, an index in {@link TOOLS} (0: the teaspoon). */
+  tool: number;
   /** Time of the first click of the current run (ms since epoch), null before it. */
   startedAt: number | null;
   /** Time the hole was emptied, null while it is not empty. */
@@ -51,7 +53,8 @@ export interface GameState {
 export type GameEvent =
   | { type: 'milestone'; payload: { name: string; value: number } }
   | { type: 'game_completed'; payload: { duration_s: number } }
-  | { type: 'x.hole_emptied'; payload: { duration_s: number } };
+  | { type: 'x.hole_emptied'; payload: { duration_s: number } }
+  | { type: 'x.tool_bought'; payload: { tier: number } };
 
 /** A new run. `startMass` is only for tests and the `?mass=` test mode. */
 export function newGame(startMass = START_MASS): GameState {
@@ -60,7 +63,7 @@ export function newGame(startMass = START_MASS): GameState {
     startMass,
     mass: startMass,
     matter: 0,
-    gramsPerClick: TEASPOON_GRAMS,
+    tool: 0,
     startedAt: null,
     completedAt: null,
     runs: 0,
@@ -77,6 +80,11 @@ export function remainingFraction(state: GameState): number {
   return state.startMass > 0 ? state.mass / state.startMass : 0;
 }
 
+/** Grams removed by one click: the capacity of the tool in hand. */
+export function gramsPerClick(state: GameState): number {
+  return TOOLS[state.tool]?.capacityG ?? 0;
+}
+
 /** Seconds between the first and the last click of the current run, rounded to 1/100 s. */
 export function runDurationS(state: GameState, now: number): number {
   if (state.startedAt === null) return 0;
@@ -85,13 +93,13 @@ export function runDurationS(state: GameState, now: number): number {
 }
 
 /**
- * One click on the black hole: takes {@link GameState.gramsPerClick} grams (or what is left) and
+ * One click on the black hole: takes {@link gramsPerClick} grams (or what is left) and
  * adds them to the stock. A completed run ignores clicks until {@link restart}.
  */
 export function click(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
   if (isComplete(state)) return { state, events: [] };
 
-  const taken = Math.min(state.gramsPerClick, state.mass);
+  const taken = Math.min(gramsPerClick(state), state.mass);
   const next: GameState = {
     ...state,
     mass: state.mass - taken,
@@ -120,7 +128,22 @@ export function click(state: GameState, now: number): { state: GameState; events
   return { state: next, events };
 }
 
-/** Starts a new run from the same starting mass. Keeps the completed runs and the best time. */
+/**
+ * Buys the next tool with matter from the stock. `tier` in the event is the tier number of SPEC.md
+ * (1 for the teaspoon, 11 for the supertanker). Nothing happens at the last tier, without enough
+ * matter, or once the run is complete.
+ */
+export function buyTool(state: GameState): { state: GameState; events: GameEvent[] } {
+  if (isComplete(state)) return { state, events: [] };
+  const result = buyNextTool(state.tool, state.matter);
+  if (!result.ok) return { state, events: [] };
+  return {
+    state: { ...state, tool: result.ownedIndex, matter: result.matter },
+    events: [{ type: 'x.tool_bought', payload: { tier: result.ownedIndex + 1 } }],
+  };
+}
+
+/** Starts a new run from the same starting mass, with a teaspoon again. Keeps the completed runs and the best time. */
 export function restart(state: GameState): GameState {
   return { ...newGame(state.startMass), runs: state.runs, bestDurationS: state.bestDurationS };
 }
@@ -152,7 +175,8 @@ export function importSave(text: string): GameState {
       "Cette sauvegarde vient de l'ancienne jauge (version 1) : elle ne sert plus avec le trou noir. Commence une nouvelle partie.",
     );
   }
-  if (save.version !== SAVE_VERSION) {
+  // Version 2 had no tool catalog: every click took 1 g, with the teaspoon.
+  if (save.version !== SAVE_VERSION && save.version !== 2) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
@@ -179,14 +203,14 @@ export function importSave(text: string): GameState {
     startMass: amount('startMass'),
     mass: amount('mass'),
     matter: amount('matter'),
-    gramsPerClick: amount('gramsPerClick'),
+    tool: save.version === 2 ? 0 : count('tool'),
     startedAt: optional('startedAt'),
     completedAt: optional('completedAt'),
     runs: count('runs'),
     bestDurationS: optional('bestDurationS'),
   };
   if (state.startMass <= 0) throw new Error('Champ « startMass » invalide.');
-  if (state.gramsPerClick <= 0) throw new Error('Champ « gramsPerClick » invalide.');
+  if (state.tool >= TOOLS.length) throw new Error('Champ « tool » invalide.');
   if (state.mass > state.startMass) {
     throw new Error('Plus de masse que le trou noir de départ : sauvegarde incohérente.');
   }

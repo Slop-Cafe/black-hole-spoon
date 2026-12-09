@@ -104,6 +104,18 @@ button:disabled {
   margin: 0;
 }
 
+.shop {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.shop h2,
+.shop p {
+  margin: 0;
+}
+
 .end {
   border-top: 2px dashed var(--muted);
   padding-top: 1rem;
