@@ -35,6 +35,7 @@ import {
 } from './game.ts';
 import { nextTool, TOOLS, toolPrice } from './tools.ts';
 import { legMs, speedUpgradePrice, workerPrice, workersOnBreak } from './workers.ts';
+import { startWorkersView } from './workers-view.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -68,6 +69,7 @@ const ui = {
   login: $<HTMLButtonElement>('login'),
   hole: $<HTMLButtonElement>('hole'),
   canvas: $<HTMLCanvasElement>('blackhole'),
+  workersLayer: $<HTMLCanvasElement>('workers-layer'),
   mass: $('mass'),
   matter: $('matter'),
   tool: $('tool'),
@@ -440,4 +442,5 @@ async function start(): Promise<void> {
   if (isComplete(state)) await showEndScreen();
 }
 
+startWorkersView(ui.workersLayer, () => ({ crew: state.workers, fraction: remainingFraction(state) }));
 void start();

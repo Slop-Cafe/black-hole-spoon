@@ -23,9 +23,12 @@
       </header>
 
       <section class="play" aria-label="La partie">
-        <button id="hole" class="hole" type="button" aria-label="Puiser dans le trou noir">
-          <canvas id="blackhole"></canvas>
-        </button>
+        <div class="stage">
+          <button id="hole" class="hole" type="button" aria-label="Puiser dans le trou noir">
+            <canvas id="blackhole"></canvas>
+          </button>
+          <canvas id="workers-layer" class="workers-layer" aria-hidden="true"></canvas>
+        </div>
         <dl class="counter">
           <div><dt>Masse restante</dt><dd id="mass">1,00 × 10¹⁵ g</dd></div>
           <div><dt>Matière</dt><dd id="matter">0 g</dd></div>
