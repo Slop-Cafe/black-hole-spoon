@@ -45,13 +45,13 @@ function tickMany(state: WorkersState, count: number, stepMs: number, gramsPerTr
 const TRIP_MS = 2 * LEG_MS;
 
 describe('trips', () => {
-  it('walks 5 s to the hole, then 5 s back', () => {
-    assert.equal(LEG_MS, 5_000);
+  it('walks 2.5 s to the hole, then 2.5 s back', () => {
+    assert.equal(LEG_MS, 2_500);
     let state = crew(1);
-    state = tickWorkers(state, 2_500, 1).state;
-    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 2_500, trips: 0 });
+    state = tickWorkers(state, 1_250, 1).state;
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 1_250, trips: 0 });
     assert.equal(phaseProgress(state, state.workers[0]!), 0.5);
-    state = tickWorkers(state, 2_500, 1).state;
+    state = tickWorkers(state, 1_250, 1).state;
     assert.equal(state.workers[0]!.phase, 'retour');
   });
 
@@ -116,10 +116,12 @@ describe('big ticks', () => {
   });
 
   it('catch up a long absence in one call', () => {
-    // A full cycle is 10 trips and a break: 120 s at speed 0.
-    const day = 24 * 3_600_000;
-    const { state, grams } = tickWorkers(crew(1), day, 1);
-    assert.equal(grams, (day / 120_000) * TRIPS_BEFORE_BREAK);
+    // A full cycle is 10 trips of 5 s and a 20 s break: 70 s at speed 0. A thousand of them is
+    // about 19 hours.
+    const cycle = TRIPS_BEFORE_BREAK * TRIP_MS + BREAK_MS;
+    assert.equal(cycle, 70_000);
+    const { state, grams } = tickWorkers(crew(1), 1_000 * cycle, 1);
+    assert.equal(grams, 1_000 * TRIPS_BEFORE_BREAK);
     assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: grams });
   });
 });

@@ -6,8 +6,8 @@
  * @module
  */
 
-/** One leg of a trip (to the hole or back), in ms, at walking speed level 0. */
-export const LEG_MS = 5_000;
+/** One leg of a trip (to the hole or back), in ms, at walking speed level 0 (D6 in SPEC.md). */
+export const LEG_MS = 2_500;
 
 /** Trips a worker makes before a cigarette break. */
 export const TRIPS_BEFORE_BREAK = 10;

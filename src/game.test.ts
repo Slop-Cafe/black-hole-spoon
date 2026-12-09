@@ -23,7 +23,7 @@ import {
 } from './game.ts';
 import { BUILDINGS, newBuildings, REFINERY_BASE_PRICE } from './buildings.ts';
 import { TOOLS, toolPrice } from './tools.ts';
-import { BREAK_MS, LEG_MS, newWorkers, workerPrice } from './workers.ts';
+import { BREAK_MS, LEG_MS, legMs, newWorkers, workerPrice } from './workers.ts';
 
 /** Clicks `count` times, one every `stepMs`, from `start`. */
 function clickMany(state: GameState, count: number, start = 1_000, stepMs = 100) {
@@ -224,7 +224,7 @@ describe('workers', () => {
     state = hireWorker(state);
     assert.equal(state.workers.workers.length, 3);
     // Every worker, the new one too, brings the tablespoon's 25 g, at the faster pace.
-    state = tick(tick({ ...state, matter: 0 }, 0).state, 8_000).state;
+    state = tick(tick({ ...state, matter: 0 }, 0).state, 2 * legMs(1)).state;
     assert.equal(state.matter, 3 * 25);
   });
 
