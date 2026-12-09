@@ -47,14 +47,31 @@ Un seul outil en main à la fois : le meilleur acheté. Capacités proposées pa
 | 11 | Supertanker | 275 000 t |
 
 - Le palier 7 manquait dans la liste de Damso : la Benne de chantier (1,5 t) a été choisie par le product owner pour coller au rapport ×15 qu'il donnait vers le camion-benne.
-- Prix de départ : un outil coûte **20 × sa capacité** en matière, à régler en jouant. Les paliers s'achètent dans l'ordre.
+- Les paliers s'achètent dans l'ordre.
+
+### Matériaux des outils — D5
+
+Idée de **Damso** : le scaling était cassé, avec un saut de prix énorme entre deux outils. Chaque outil passe donc par quatre matériaux avant qu'on puisse acheter le suivant :
+
+| Matériau | Multiplicateur de capacité |
+|---|---|
+| Bois (à l'achat) | ×1 |
+| Fer | ×3 |
+| Diamant | ×7 |
+| Neutronium | ×10 |
+
+- Capacité par clic = capacité de l'outil × multiplicateur du matériau. Une louche en neutronium retire 1 kg.
+- On ne peut acheter l'outil suivant qu'une fois l'outil en main en **neutronium**. Le nouvel outil arrive en bois.
+- Prix de l'outil suivant : **500 clics** de l'outil en main, en neutronium (500 × 10 × capacité). Proposition de Damso.
+- Prix d'un matériau : **100 clics** au matériau actuel (fer : 100 × capacité, diamant : 100 × 3 × capacité, neutronium : 100 × 7 × capacité). Chiffre choisi par le product owner, à régler en jouant.
+- Le matériau ne concerne que l'outil du clic. L'outil des ouvriers garde son prix (20 × sa capacité) pour l'instant.
 
 ### Ouvriers — D3
 
 Idée de **Damso** :
 
 - On achète des ouvriers avec de la matière (prix croissant à chaque ouvrier).
-- Chaque ouvrier fait vraiment le trajet : il marche jusqu'au trou noir, puise, revient, jette sa charge, ce qui ajoute la matière au stock. Un trajet prend du temps (point de départ : 5 s aller, 5 s retour).
+- Chaque ouvrier fait vraiment le trajet : il marche jusqu'au trou noir, puise, revient, jette sa charge, ce qui ajoute la matière au stock. Un trajet prend du temps : **2,5 s aller, 2,5 s retour** (deux fois plus rapide qu'au premier build, D6).
 - Tous les **10 trajets**, l'ouvrier fume une clope : **pause de 20 s**.
 - Les upgrades s'appliquent **à tout le groupe**, jamais à un ouvrier seul : vitesse de marche, et outil des ouvriers (qui suit le même catalogue que les outils de clic).
 - On voit les ouvriers marcher à l'écran, et leur pause clope.
@@ -88,6 +105,8 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D2 — Les outils.** Cuillère à soupe 25 g, louche 100 g, saladier 500 g, seau 2,5 kg, poubelle 15 kg, puis camion-benne 23 t, train 440 t, cargo 10 000 t, supertanker 275 000 t. #game-design · Damso · 2026-12-09 22:12 et 22:16 UTC (1580346307128860784, 1580347435987894405).
 - **D3 — Les ouvriers.** Ils se payent, font réellement le trajet aller-retour, s'upgradent en groupe, et font une pause clope de 20 s tous les 10 passages. #game-design · Damso · 2026-12-09 22:17 UTC (1580347719351009393, 1580347795502534657).
 - **D4 — La chaîne de production.** Matière → raffineur → matière raffinée → bâtiments qui logent les ouvriers. #game-design · Damso · 2026-12-09 22:18 UTC (1580348047605502094).
+- **D5 — Les matériaux des outils.** Bois ×1, fer ×3, diamant ×7, neutronium ×10, avant de pouvoir acheter l'outil suivant à 500 clics : « le scaling est pêté ». #game-design · Damso · 2026-12-09 23:12 UTC (1580361616120352819).
+- **D6 — Des ouvriers deux fois plus rapides.** #game-design · Damso · 2026-12-09 23:13 UTC (1580361765710209107).
 
 ## Sondages en cours
 
@@ -98,4 +117,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-09T22:22:03.746Z
+Discussions lues jusqu'au : 2026-12-09T23:13:26.647Z
