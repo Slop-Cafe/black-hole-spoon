@@ -1,6 +1,7 @@
 /**
  * The tool catalog (D2 in SPEC.md): what the player digs the black hole with, from the teaspoon to
- * the supertanker. Pure rules, without any DOM; `game.ts` wires them in another issue.
+ * the supertanker, and the materials each tool goes through before the next one (D5: wood, iron,
+ * diamond, neutronium). Pure rules, without any DOM; `game.ts` wires them.
  * @module
  */
 
@@ -54,4 +55,81 @@ export function buyNextTool(ownedIndex: number, matter: number): BuyToolResult {
   const price = toolPrice(ownedIndex + 1);
   if (matter < price) return { ok: false, reason: 'not-enough-matter' };
   return { ok: true, ownedIndex: ownedIndex + 1, matter: matter - price };
+}
+
+/** A material of the tool in hand (D5 in SPEC.md): it multiplies the capacity of the tool. */
+export interface Grade {
+  id: string;
+  /** Name shown to the player. */
+  name: string;
+  /** Capacity multiplier. */
+  multiplier: number;
+}
+
+/** The 4 materials, upgraded in this order. A new tool comes in wood (index 0). */
+export const GRADES: readonly Grade[] = [
+  { id: 'wood', name: 'Bois', multiplier: 1 },
+  { id: 'iron', name: 'Fer', multiplier: 3 },
+  { id: 'diamond', name: 'Diamant', multiplier: 7 },
+  { id: 'neutronium', name: 'Neutronium', multiplier: 10 },
+];
+
+/** Index of the last material in {@link GRADES}: the next tool can only be bought from it. */
+export const LAST_GRADE = GRADES.length - 1;
+
+/** A material costs this many clicks of the tool in its current material. Tune it while playing. */
+export const GRADE_PRICE_CLICKS = 100;
+
+/** The next tool costs this many clicks of the tool in hand, in neutronium. */
+export const NEXT_TOOL_PRICE_CLICKS = 500;
+
+/** Matter taken per click by the tool at `toolIndex` in the material at `grade`, in grams. */
+export function toolCapacity(toolIndex: number, grade: number): number {
+  const tool = TOOLS[toolIndex];
+  const material = GRADES[grade];
+  if (tool === undefined) throw new RangeError(`Palier d'outil inconnu : ${toolIndex}.`);
+  if (material === undefined) throw new RangeError(`Matériau inconnu : ${grade}.`);
+  return tool.capacityG * material.multiplier;
+}
+
+/** Price of the next material, in grams: {@link GRADE_PRICE_CLICKS} clicks in the current one. Null in neutronium. */
+export function gradeUpgradePrice(toolIndex: number, grade: number): number | null {
+  const capacity = toolCapacity(toolIndex, grade);
+  return grade >= LAST_GRADE ? null : GRADE_PRICE_CLICKS * capacity;
+}
+
+/** Result of {@link upgradeGrade}: the new material and the matter left, or why nothing changed. */
+export type UpgradeGradeResult =
+  | { ok: true; grade: number; matter: number }
+  | { ok: false; reason: 'max-grade' | 'not-enough-matter' };
+
+/** Upgrades the tool in hand to the next material with `matter` grams. */
+export function upgradeGrade(toolIndex: number, grade: number, matter: number): UpgradeGradeResult {
+  const price = gradeUpgradePrice(toolIndex, grade);
+  if (price === null) return { ok: false, reason: 'max-grade' };
+  if (matter < price) return { ok: false, reason: 'not-enough-matter' };
+  return { ok: true, grade: grade + 1, matter: matter - price };
+}
+
+/** Price of the tool after `toolIndex`, in grams: {@link NEXT_TOOL_PRICE_CLICKS} clicks of the tool in hand in neutronium. */
+export function nextToolPriceAfterGrades(toolIndex: number): number {
+  return NEXT_TOOL_PRICE_CLICKS * toolCapacity(toolIndex, LAST_GRADE);
+}
+
+/** Result of {@link buyNextToolAfterGrades}: the new tool, in wood, and the matter left, or why nothing was bought. */
+export type BuyToolAfterGradesResult =
+  | { ok: true; ownedIndex: number; grade: number; matter: number }
+  | { ok: false; reason: 'max-tier' | 'not-neutronium' | 'not-enough-matter' };
+
+/** Buys the next tool, only once the tool in hand is in neutronium. The new tool comes in wood. */
+export function buyNextToolAfterGrades(
+  toolIndex: number,
+  grade: number,
+  matter: number,
+): BuyToolAfterGradesResult {
+  if (nextTool(toolIndex) === null) return { ok: false, reason: 'max-tier' };
+  if (grade < LAST_GRADE) return { ok: false, reason: 'not-neutronium' };
+  const price = nextToolPriceAfterGrades(toolIndex);
+  if (matter < price) return { ok: false, reason: 'not-enough-matter' };
+  return { ok: true, ownedIndex: toolIndex + 1, grade: 0, matter: matter - price };
 }
