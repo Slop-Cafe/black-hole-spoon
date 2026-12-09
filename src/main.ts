@@ -8,9 +8,12 @@ import './style.css';
 import { drawBlackHole } from './blackhole.ts';
 import { formatGrams } from './format.ts';
 import {
+  buyTool,
   click,
   exportSave,
+  type GameEvent,
   type GameState,
+  gramsPerClick,
   importSave,
   isComplete,
   newGame,
@@ -19,6 +22,7 @@ import {
   runDurationS,
   START_MASS,
 } from './game.ts';
+import { nextTool, TOOLS, toolPrice } from './tools.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -54,6 +58,10 @@ const ui = {
   canvas: $<HTMLCanvasElement>('blackhole'),
   mass: $('mass'),
   matter: $('matter'),
+  tool: $('tool'),
+  toolCapacity: $('tool-capacity'),
+  buyTool: $<HTMLButtonElement>('buy-tool'),
+  shopNote: $('shop-note'),
   timer: $('timer'),
   end: $('end'),
   result: $('result'),
@@ -132,12 +140,28 @@ function render(): void {
   ui.matter.textContent = formatGrams(state.matter);
   drawBlackHole(ui.canvas, remainingFraction(state));
   ui.hole.disabled = isComplete(state);
+  renderShop();
   ui.end.hidden = !isComplete(state);
   ui.timer.textContent = state.startedAt === null ? '' : seconds(runDurationS(state, Date.now()));
   if (isComplete(state)) {
     const best = state.bestDurationS === null ? '' : ` Record : ${seconds(state.bestDurationS)}.`;
     ui.result.textContent = `Terminé en ${seconds(runDurationS(state, Date.now()))}. Parties terminées : ${state.runs}.${best}`;
   }
+}
+
+function renderShop(): void {
+  ui.tool.textContent = TOOLS[state.tool]?.name ?? '';
+  ui.toolCapacity.textContent = formatGrams(gramsPerClick(state));
+  const next = nextTool(state.tool);
+  ui.buyTool.hidden = next === null;
+  if (next === null) {
+    ui.shopNote.textContent = 'Rien de plus gros à vendre : c’est le meilleur outil.';
+    return;
+  }
+  const price = toolPrice(state.tool + 1);
+  ui.buyTool.textContent = `Acheter : ${next.name} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
+  ui.buyTool.disabled = isComplete(state) || state.matter < price;
+  ui.shopNote.textContent = '';
 }
 
 function renderPlayer(): void {
@@ -228,13 +252,25 @@ async function showCredits(): Promise<void> {
 // Events
 // ---------------------------------------------------------------------------
 
+function send(events: GameEvent[]): void {
+  if (manifest) for (const event of events) window.Slop?.event(event.type, event.payload);
+}
+
 ui.hole.addEventListener('click', () => {
   const result = click(state, Date.now());
   state = result.state;
-  if (manifest) for (const event of result.events) window.Slop?.event(event.type, event.payload);
+  send(result.events);
   save();
   render();
   if (isComplete(state)) void showEndScreen();
+});
+
+ui.buyTool.addEventListener('click', () => {
+  const result = buyTool(state);
+  state = result.state;
+  send(result.events);
+  save();
+  render();
 });
 
 ui.restart.addEventListener('click', () => {
