@@ -1,5 +1,5 @@
 {
-  "slop": "<slug>",
+  "slop": "black-hole-spoon",
   "events": {
     "x.gauge_filled": {
       "description": "La jauge est pleine",
