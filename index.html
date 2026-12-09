@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Nouveau slop · slop-cafe</title>
+    <title>Black Hole Spoon · slop-cafe</title>
     <!-- The slop-cafe SDK, served by the backend at the root: the one absolute path, on purpose.
          `vite-ignore` tells Vite to leave this tag alone. -->
     <script src="/sdk.js" vite-ignore></script>
@@ -12,8 +12,10 @@
   <body>
     <main>
       <header>
-        <h1>Nouveau slop</h1>
-        <p class="premise">Ta prémisse ici : vider un trou noir à la petite cuillère ?</p>
+        <h1>Black Hole Spoon</h1>
+        <p class="premise">
+          Un trou noir d’un quadrillion de grammes. Une cuillère à café. Au travail.
+        </p>
         <p class="player">
           <span id="player">Connexion…</span>
           <button id="login" type="button" hidden>Se connecter avec Discord</button>
@@ -21,14 +23,18 @@
       </header>
 
       <section class="play" aria-label="La partie">
-        <div class="gauge" aria-hidden="true"><div id="fill"></div></div>
-        <p class="counter"><span id="clicks">0</span> / <span id="goal">100</span></p>
-        <button id="click" type="button">Cliquer</button>
+        <button id="hole" class="hole" type="button" aria-label="Puiser dans le trou noir">
+          <canvas id="blackhole"></canvas>
+        </button>
+        <dl class="counter">
+          <div><dt>Masse restante</dt><dd id="mass">1,00 × 10¹⁵ g</dd></div>
+          <div><dt>Matière</dt><dd id="matter">0 g</dd></div>
+        </dl>
         <p id="timer" class="timer"></p>
       </section>
 
       <section id="end" class="end" hidden>
-        <h2>Jauge pleine !</h2>
+        <h2>Trou noir vidé !</h2>
         <p id="result"></p>
         <button id="restart" type="button">Rejouer</button>
 

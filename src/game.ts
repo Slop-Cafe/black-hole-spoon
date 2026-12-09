@@ -1,29 +1,42 @@
 /**
- * Game rules, without any DOM: one click adds one point, {@link GOAL} points fill the gauge.
+ * Game rules, without any DOM: a black hole of {@link START_MASS} grams, emptied one spoonful per
+ * click. The matter taken out goes to the player's stock. The run ends when the hole is empty.
  *
- * This is the starting point of a new slop: replace the gauge with your own premise. Keep the rules
- * pure (the clock is passed in) so they stay easy to test, and keep the save format in one place.
- * `main.ts` wires them to the page and to the slop-cafe SDK.
+ * Keep the rules pure (the clock is passed in) so they stay easy to test, and keep the save format
+ * in one place. `main.ts` wires them to the page and to the slop-cafe SDK.
  * @module
  */
 
-/** Clicks needed to fill the gauge and finish a run. */
-export const GOAL = 100;
+/** Mass of the black hole at the start of a run, in grams (10^15 g, D1 in SPEC.md). */
+export const START_MASS = 1e15;
 
-/** Click counts that send a `milestone` event. */
-export const MILESTONES: readonly number[] = [10, 50];
+/** Grams taken by one click with the starting tool, the teaspoon. */
+export const TEASPOON_GRAMS = 1;
+
+/** Grams removed from the hole (in the current run) that send a `milestone` event. */
+export const MILESTONES: readonly { name: string; grams: number }[] = [
+  { name: 'removed-1kg', grams: 1e3 },
+  { name: 'removed-1t', grams: 1e6 },
+  { name: 'removed-1kt', grams: 1e9 },
+];
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
   version: typeof SAVE_VERSION;
-  /** Clicks in the current run (0 to {@link GOAL}). */
-  clicks: number;
+  /** Mass of the black hole at the start of the run, in grams ({@link START_MASS} outside tests). */
+  startMass: number;
+  /** Mass left in the black hole, in grams (0 to {@link GameState.startMass}). */
+  mass: number;
+  /** Matter taken out of the hole and kept in stock, in grams. */
+  matter: number;
+  /** Grams removed by one click. */
+  gramsPerClick: number;
   /** Time of the first click of the current run (ms since epoch), null before it. */
   startedAt: number | null;
-  /** Time the gauge was filled, null while it is not full. */
+  /** Time the hole was emptied, null while it is not empty. */
   completedAt: number | null;
   /** Runs completed so far. */
   runs: number;
@@ -38,12 +51,16 @@ export interface GameState {
 export type GameEvent =
   | { type: 'milestone'; payload: { name: string; value: number } }
   | { type: 'game_completed'; payload: { duration_s: number } }
-  | { type: 'x.gauge_filled'; payload: { clicks: number; duration_s: number } };
+  | { type: 'x.hole_emptied'; payload: { duration_s: number } };
 
-export function newGame(): GameState {
+/** A new run. `startMass` is only for tests and the `?mass=` test mode. */
+export function newGame(startMass = START_MASS): GameState {
   return {
     version: SAVE_VERSION,
-    clicks: 0,
+    startMass,
+    mass: startMass,
+    matter: 0,
+    gramsPerClick: TEASPOON_GRAMS,
     startedAt: null,
     completedAt: null,
     runs: 0,
@@ -55,6 +72,11 @@ export function isComplete(state: GameState): boolean {
   return state.completedAt !== null;
 }
 
+/** Share of the starting mass still in the hole, from 1 (full) to 0 (empty). */
+export function remainingFraction(state: GameState): number {
+  return state.startMass > 0 ? state.mass / state.startMass : 0;
+}
+
 /** Seconds between the first and the last click of the current run, rounded to 1/100 s. */
 export function runDurationS(state: GameState, now: number): number {
   if (state.startedAt === null) return 0;
@@ -62,32 +84,45 @@ export function runDurationS(state: GameState, now: number): number {
   return Math.round(Math.max(0, end - state.startedAt) / 10) / 100;
 }
 
-/** One click. A completed run ignores clicks until {@link restart}. */
+/**
+ * One click on the black hole: takes {@link GameState.gramsPerClick} grams (or what is left) and
+ * adds them to the stock. A completed run ignores clicks until {@link restart}.
+ */
 export function click(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
   if (isComplete(state)) return { state, events: [] };
 
-  const clicks = state.clicks + 1;
-  const next: GameState = { ...state, clicks, startedAt: state.startedAt ?? now };
+  const taken = Math.min(state.gramsPerClick, state.mass);
+  const next: GameState = {
+    ...state,
+    mass: state.mass - taken,
+    matter: state.matter + taken,
+    startedAt: state.startedAt ?? now,
+  };
   const events: GameEvent[] = [];
 
-  if (MILESTONES.includes(clicks)) {
-    events.push({ type: 'milestone', payload: { name: `clicks-${clicks}`, value: clicks } });
+  const removedBefore = state.startMass - state.mass;
+  const removedAfter = next.startMass - next.mass;
+  for (const milestone of MILESTONES) {
+    if (removedBefore < milestone.grams && removedAfter >= milestone.grams) {
+      events.push({ type: 'milestone', payload: { name: milestone.name, value: milestone.grams } });
+    }
   }
-  if (clicks >= GOAL) {
+  if (next.mass <= 0) {
+    next.mass = 0;
     next.completedAt = now;
     const duration = runDurationS(next, now);
     next.runs = state.runs + 1;
     next.bestDurationS =
       state.bestDurationS === null ? duration : Math.min(state.bestDurationS, duration);
     events.push({ type: 'game_completed', payload: { duration_s: duration } });
-    events.push({ type: 'x.gauge_filled', payload: { clicks, duration_s: duration } });
+    events.push({ type: 'x.hole_emptied', payload: { duration_s: duration } });
   }
   return { state: next, events };
 }
 
-/** Starts a new run. Keeps the completed runs and the best time. */
+/** Starts a new run from the same starting mass. Keeps the completed runs and the best time. */
 export function restart(state: GameState): GameState {
-  return { ...newGame(), runs: state.runs, bestDurationS: state.bestDurationS };
+  return { ...newGame(state.startMass), runs: state.runs, bestDurationS: state.bestDurationS };
 }
 
 /** The save as pretty JSON, ready to download. */
@@ -111,36 +146,52 @@ export function importSave(text: string): GameState {
     throw new Error("Cette sauvegarde n'est pas un objet JSON.");
   }
   const save = raw as Record<string, unknown>;
+  if (save.version === 1) {
+    // Version 1 was the gauge of the slop template: nothing in it maps to the black hole.
+    throw new Error(
+      "Cette sauvegarde vient de l'ancienne jauge (version 1) : elle ne sert plus avec le trou noir. Commence une nouvelle partie.",
+    );
+  }
   if (save.version !== SAVE_VERSION) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
-  const count = (key: string, max = Number.MAX_SAFE_INTEGER): number => {
+  const amount = (key: string): number => {
     const value = save[key];
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > max) {
-      throw new Error(`Champ « ${key} » invalide.`);
-    }
-    return value;
-  };
-  const optional = (key: string): number | null => {
-    const value = save[key];
-    if (value === null || value === undefined) return null;
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
       throw new Error(`Champ « ${key} » invalide.`);
     }
     return value;
   };
+  const count = (key: string): number => {
+    const value = amount(key);
+    if (!Number.isInteger(value)) throw new Error(`Champ « ${key} » invalide.`);
+    return value;
+  };
+  const optional = (key: string): number | null => {
+    const value = save[key];
+    if (value === null || value === undefined) return null;
+    return amount(key);
+  };
 
   const state: GameState = {
     version: SAVE_VERSION,
-    clicks: count('clicks', GOAL),
+    startMass: amount('startMass'),
+    mass: amount('mass'),
+    matter: amount('matter'),
+    gramsPerClick: amount('gramsPerClick'),
     startedAt: optional('startedAt'),
     completedAt: optional('completedAt'),
     runs: count('runs'),
     bestDurationS: optional('bestDurationS'),
   };
-  if (state.clicks >= GOAL && state.completedAt === null) {
-    throw new Error('Jauge pleine sans date de fin : sauvegarde incohérente.');
+  if (state.startMass <= 0) throw new Error('Champ « startMass » invalide.');
+  if (state.gramsPerClick <= 0) throw new Error('Champ « gramsPerClick » invalide.');
+  if (state.mass > state.startMass) {
+    throw new Error('Plus de masse que le trou noir de départ : sauvegarde incohérente.');
+  }
+  if (state.mass === 0 && state.completedAt === null) {
+    throw new Error('Trou noir vide sans date de fin : sauvegarde incohérente.');
   }
   return state;
 }
