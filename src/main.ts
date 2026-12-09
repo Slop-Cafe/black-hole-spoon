@@ -6,8 +6,11 @@
 
 import './style.css';
 import { drawBlackHole } from './blackhole.ts';
+import { BUILDINGS, refineryPrice } from './buildings.ts';
 import { formatGrams } from './format.ts';
 import {
+  buildBuilding,
+  buildRefinery,
   buyTool,
   click,
   crewIsFull,
@@ -18,7 +21,7 @@ import {
   gramsPerClick,
   gramsPerTrip,
   hireWorker,
-  HOUSING,
+  housing,
   importSave,
   isComplete,
   newGame,
@@ -81,6 +84,11 @@ const ui = {
   crewSpeed: $<HTMLButtonElement>('crew-speed'),
   crewToolUp: $<HTMLButtonElement>('crew-tool-up'),
   crewNote: $('crew-note'),
+  refined: $('refined'),
+  refineries: $('refineries'),
+  housing: $('housing'),
+  buildRefinery: $<HTMLButtonElement>('build-refinery'),
+  buildings: $('buildings'),
   timer: $('timer'),
   end: $('end'),
   result: $('result'),
@@ -161,6 +169,7 @@ function render(): void {
   ui.hole.disabled = isComplete(state);
   renderShop();
   renderCrew();
+  renderSite();
   ui.end.hidden = !isComplete(state);
   ui.timer.textContent = state.startedAt === null ? '' : seconds(runDurationS(state, Date.now()));
   if (isComplete(state)) {
@@ -189,7 +198,7 @@ function renderCrew(): void {
   const done = isComplete(state);
   const onBreak = workersOnBreak(crew);
   ui.crewCount.textContent = String(crew.workers.length);
-  ui.crewHousing.textContent = String(HOUSING);
+  ui.crewHousing.textContent = String(housing(state));
   ui.crewBreak.textContent = onBreak === 0 ? 'aucun' : String(onBreak);
   ui.crewTool.textContent = TOOLS[crew.toolLevel]?.name ?? '';
   ui.crewToolCapacity.textContent = formatGrams(gramsPerTrip(state));
@@ -209,8 +218,37 @@ function renderCrew(): void {
     ui.crewToolUp.disabled = done || state.matter < toolPriceForCrew;
   }
   ui.crewNote.textContent = crewIsFull(state)
-    ? `La cabane est pleine : ${HOUSING} ouvriers au maximum.`
+    ? `Plus de place pour loger un ouvrier de plus : construis un bâtiment au chantier.`
     : '';
+}
+
+/** One button per building of the catalog, made once: the catalog lives in the code. */
+const buildingButtons = BUILDINGS.map((building) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    state = buildBuilding(state, building.id);
+    save();
+    render();
+  });
+  ui.buildings.append(button);
+  return { building, button };
+});
+
+function renderSite(): void {
+  const done = isComplete(state);
+  const built = state.buildings;
+  ui.refined.textContent = formatGrams(state.refined);
+  ui.refineries.textContent = String(built.refineries);
+  ui.housing.textContent = String(housing(state));
+  const price = refineryPrice(built);
+  ui.buildRefinery.textContent = `Construire un raffineur · ${formatGrams(price)}`;
+  ui.buildRefinery.disabled = done || state.matter < price;
+  for (const { building, button } of buildingButtons) {
+    const count = built.buildings[building.id] ?? 0;
+    button.textContent = `${building.name} (+${building.housing} lits${count > 0 ? `, ×${count}` : ''}) · ${formatGrams(building.priceRefinedG)} raffinés`;
+    button.disabled = done || state.refined < building.priceRefinedG;
+  }
 }
 
 function renderPlayer(): void {
@@ -344,6 +382,12 @@ for (const [button, buy] of [
     render();
   });
 }
+
+ui.buildRefinery.addEventListener('click', () => {
+  state = buildRefinery(state);
+  save();
+  render();
+});
 
 ui.restart.addEventListener('click', () => {
   state = restart(state);

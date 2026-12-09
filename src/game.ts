@@ -4,14 +4,24 @@
  *
  * Each click takes the capacity of the tool in hand; better tools are bought with matter
  * (`tools.ts`, D2 in SPEC.md). Workers hired with matter walk to the hole and back on their own,
- * and dump their load into the stock (`workers.ts`, D3); {@link tick} moves them on.
+ * and dump their load into the stock (`workers.ts`, D3); {@link tick} moves them on. Refineries
+ * turn matter into refined matter, which builds the buildings that house more workers
+ * (`buildings.ts`, D4).
  *
  * Keep the rules pure (the clock is passed in) so they stay easy to test, and keep the save format
  * in one place. `main.ts` wires them to the page and to the slop-cafe SDK.
  * @module
  */
 
-import { STARTING_HOUSING } from './buildings.ts';
+import {
+  BUILDINGS,
+  buildBuilding as buildCatalogBuilding,
+  buildRefinery as buildCatalogRefinery,
+  type BuildingsState,
+  housingCapacity,
+  newBuildings,
+  tickRefineries,
+} from './buildings.ts';
 import { buyNextTool, nextTool, TOOLS, toolPrice } from './tools.ts';
 import {
   hireWorker as hireCrewWorker,
@@ -34,11 +44,8 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
   { name: 'removed-1kt', grams: 1e9 },
 ];
 
-/** Workers the player can house for now: the starting shack (buildings come in another issue). */
-export const HOUSING = STARTING_HOUSING;
-
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -53,6 +60,10 @@ export interface GameState {
   tool: number;
   /** The crew: each worker on their way, and the upgrades of the whole group. */
   workers: WorkersState;
+  /** Refineries and buildings built. */
+  buildings: BuildingsState;
+  /** Refined matter in stock, in grams: made by the refineries, spent on buildings. */
+  refined: number;
   /**
    * Time of the last {@link tick} (ms since epoch), null before the first one of this session. Not
    * read back by {@link importSave}: time spent with the game closed is not caught up.
@@ -87,6 +98,8 @@ export function newGame(startMass = START_MASS): GameState {
     matter: 0,
     tool: 0,
     workers: newWorkers(),
+    buildings: newBuildings(),
+    refined: 0,
     tickedAt: null,
     startedAt: null,
     completedAt: null,
@@ -165,16 +178,24 @@ export function click(state: GameState, now: number): { state: GameState; events
 }
 
 /**
- * Moves the workers on to `now`, and takes from the hole what they dumped since the last tick. The
- * first tick of a session only starts the clock: a closed game does not progress, but a tab left in
- * the background catches up on its next tick. A completed run does not move.
+ * Moves the game on to `now`: takes from the hole what the workers dumped since the last tick, then
+ * the refineries turn matter from the stock into refined matter. The first tick of a session only
+ * starts the clock: a closed game does not progress, but a tab left in the background catches up on
+ * its next tick. A completed run does not move.
  */
 export function tick(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
   if (isComplete(state)) return { state, events: [] };
   const dtMs = state.tickedAt === null ? 0 : now - state.tickedAt;
   const crew = tickWorkers(state.workers, dtMs, gramsPerTrip(state));
-  const next: GameState = { ...state, workers: crew.state, tickedAt: now };
-  return crew.grams > 0 ? take(next, crew.grams, now) : { state: next, events: [] };
+  const moved: GameState = { ...state, workers: crew.state, tickedAt: now };
+  const { state: next, events } =
+    crew.grams > 0 ? take(moved, crew.grams, now) : { state: moved, events: [] };
+  const refinery = tickRefineries(next.buildings, dtMs, next.matter);
+  if (refinery.refined > 0) {
+    next.matter = Math.max(0, next.matter - refinery.consumed);
+    next.refined += refinery.refined;
+  }
+  return { state: next, events };
 }
 
 /**
@@ -192,9 +213,14 @@ export function buyTool(state: GameState): { state: GameState; events: GameEvent
   };
 }
 
+/** Workers the player can house: the starting shack plus the buildings built. */
+export function housing(state: GameState): number {
+  return housingCapacity(state.buildings);
+}
+
 /** True when the crew is full: every bed of the housing is taken. */
 export function crewIsFull(state: GameState): boolean {
-  return state.workers.workers.length >= HOUSING;
+  return state.workers.workers.length >= housing(state);
 }
 
 /** Price of the crew's next tool, or null when they already have the best one. */
@@ -212,7 +238,7 @@ function payCrew(
   return result.ok ? { ...state, workers: result.state, matter: result.matter } : state;
 }
 
-/** Hires a worker, within the {@link HOUSING} limit. */
+/** Hires a worker, within the {@link housing} limit. */
 export function hireWorker(state: GameState): GameState {
   return crewIsFull(state) ? state : payCrew(state, hireCrewWorker);
 }
@@ -227,6 +253,20 @@ export function upgradeCrewTool(state: GameState): GameState {
   const price = crewToolPrice(state);
   if (price === null) return state;
   return payCrew(state, (workers, matter) => upgradeWorkerTool(workers, matter, price));
+}
+
+/** Builds a refinery with matter from the stock. Nothing happens without enough matter. */
+export function buildRefinery(state: GameState): GameState {
+  if (isComplete(state)) return state;
+  const result = buildCatalogRefinery(state.buildings, state.matter);
+  return result.ok ? { ...state, buildings: result.state, matter: result.left } : state;
+}
+
+/** Builds the building `id` with refined matter. Nothing happens without enough refined matter. */
+export function buildBuilding(state: GameState, id: string): GameState {
+  if (isComplete(state)) return state;
+  const result = buildCatalogBuilding(state.buildings, id, state.refined);
+  return result.ok ? { ...state, buildings: result.state, refined: result.left } : state;
 }
 
 /** Starts a new run from the same starting mass, with a teaspoon again. Keeps the completed runs and the best time. */
@@ -264,6 +304,25 @@ function readWorkers(raw: unknown): WorkersState {
   return { workers, speedLevel: count(crew.speedLevel), toolLevel };
 }
 
+/** Reads the refineries and buildings of a save, throwing a message for the player if they are broken. */
+function readBuildings(raw: unknown): BuildingsState {
+  const invalid = (): never => {
+    throw new Error('Champ « buildings » invalide.');
+  };
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : invalid();
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return invalid();
+  const built = raw as Record<string, unknown>;
+  const list = built.buildings;
+  if (typeof list !== 'object' || list === null || Array.isArray(list)) return invalid();
+  const buildings: Record<string, number> = {};
+  for (const [id, value] of Object.entries(list)) {
+    if (!BUILDINGS.some((building) => building.id === id)) invalid();
+    buildings[id] = count(value);
+  }
+  return { refineries: count(built.refineries), buildings };
+}
+
 /**
  * Reads a save exported by {@link exportSave}. Throws an `Error` with a message for the player if
  * the text is not a valid save. When the format changes, convert older versions here: builds change
@@ -286,8 +345,10 @@ export function importSave(text: string): GameState {
       "Cette sauvegarde vient de l'ancienne jauge (version 1) : elle ne sert plus avec le trou noir. Commence une nouvelle partie.",
     );
   }
-  // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no workers.
-  if (save.version !== SAVE_VERSION && save.version !== 2 && save.version !== 3) {
+  // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no
+  // workers, version 4 no refinery nor building.
+  const version = save.version;
+  if (version !== SAVE_VERSION && version !== 2 && version !== 3 && version !== 4) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
@@ -314,8 +375,10 @@ export function importSave(text: string): GameState {
     startMass: amount('startMass'),
     mass: amount('mass'),
     matter: amount('matter'),
-    tool: save.version === 2 ? 0 : count('tool'),
-    workers: save.version === SAVE_VERSION ? readWorkers(save.workers) : newWorkers(),
+    tool: version === 2 ? 0 : count('tool'),
+    workers: version === 2 || version === 3 ? newWorkers() : readWorkers(save.workers),
+    buildings: version === SAVE_VERSION ? readBuildings(save.buildings) : newBuildings(),
+    refined: version === SAVE_VERSION ? amount('refined') : 0,
     tickedAt: null,
     startedAt: optional('startedAt'),
     completedAt: optional('completedAt'),
