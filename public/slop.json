@@ -6,8 +6,12 @@
       "payload": { "duration_s": "number" }
     },
     "x.tool_bought": {
-      "description": "Un outil est acheté ; tier est le palier de SPEC.md (2 : cuillère à soupe, 11 : supertanker)",
+      "description": "Un outil est acheté, en bois ; tier est le palier de SPEC.md (2 : cuillère à soupe, 11 : supertanker)",
       "payload": { "tier": "number" }
+    },
+    "x.tool_graded": {
+      "description": "L'outil en main passe au matériau suivant ; tier est son palier de SPEC.md, grade son matériau (2 : fer, 3 : diamant, 4 : neutronium)",
+      "payload": { "tier": "number", "grade": "number" }
     }
   },
   "leaderboards": [

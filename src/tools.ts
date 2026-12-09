@@ -29,10 +29,13 @@ export const TOOLS: readonly Tool[] = [
   { id: 'supertanker', name: 'Supertanker', capacityG: 275_000_000_000 },
 ];
 
-/** A tool costs this many times its capacity, in grams of matter. Tune it while playing. */
+/**
+ * The crew's tool costs this many times its capacity, in grams of matter. Tune it while playing.
+ * The tool in hand goes through materials instead ({@link nextToolPriceAfterGrades}).
+ */
 export const TOOL_PRICE_FACTOR = 20;
 
-/** Price of the tool at `index`, in grams of matter. The starting teaspoon is free. */
+/** Price of the crew's tool at `index`, in grams of matter. The starting teaspoon is free. */
 export function toolPrice(index: number): number {
   const tool = TOOLS[index];
   if (tool === undefined) throw new RangeError(`Palier d'outil inconnu : ${index}.`);
@@ -42,19 +45,6 @@ export function toolPrice(index: number): number {
 /** The tier after `ownedIndex`, or null when the best tool is already owned. */
 export function nextTool(ownedIndex: number): Tool | null {
   return TOOLS[ownedIndex + 1] ?? null;
-}
-
-/** Result of {@link buyNextTool}: the new state, or why nothing was bought. */
-export type BuyToolResult =
-  | { ok: true; ownedIndex: number; matter: number }
-  | { ok: false; reason: 'max-tier' | 'not-enough-matter' };
-
-/** Buys the next tier with `matter` grams. Tiers are bought in order, one at a time. */
-export function buyNextTool(ownedIndex: number, matter: number): BuyToolResult {
-  if (nextTool(ownedIndex) === null) return { ok: false, reason: 'max-tier' };
-  const price = toolPrice(ownedIndex + 1);
-  if (matter < price) return { ok: false, reason: 'not-enough-matter' };
-  return { ok: true, ownedIndex: ownedIndex + 1, matter: matter - price };
 }
 
 /** A material of the tool in hand (D5 in SPEC.md): it multiplies the capacity of the tool. */

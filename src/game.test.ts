@@ -14,12 +14,15 @@ import {
   housing,
   importSave,
   newGame,
+  nextToolPrice,
   remainingFraction,
   restart,
   START_MASS,
   tick,
+  toolGradePrice,
   upgradeCrewSpeed,
   upgradeCrewTool,
+  upgradeTool,
 } from './game.ts';
 import { BUILDINGS, newBuildings, REFINERY_BASE_PRICE } from './buildings.ts';
 import { TOOLS, toolPrice } from './tools.ts';
@@ -106,43 +109,96 @@ describe('click', () => {
   });
 });
 
+describe('tool materials', () => {
+  it('goes from wood to iron, diamond and neutronium, each click taking more', () => {
+    let state: GameState = { ...newGame(), matter: 100 + 300 + 700 };
+    const events: GameEvent[] = [];
+    const perClick = [gramsPerClick(state)];
+    for (let i = 0; i < 3; i++) {
+      const result = upgradeTool(state);
+      state = result.state;
+      events.push(...result.events);
+      perClick.push(gramsPerClick(state));
+    }
+    assert.deepEqual(perClick, [1, 3, 7, 10]);
+    assert.equal(state.toolGrade, 3);
+    assert.equal(state.matter, 0);
+    assert.deepEqual(events, [
+      { type: 'x.tool_graded', payload: { tier: 1, grade: 2 } },
+      { type: 'x.tool_graded', payload: { tier: 1, grade: 3 } },
+      { type: 'x.tool_graded', payload: { tier: 1, grade: 4 } },
+    ]);
+  });
+
+  it('costs 100 clicks in the current material', () => {
+    assert.equal(toolGradePrice({ ...newGame(), tool: 1 }), 2_500);
+    assert.equal(toolGradePrice({ ...newGame(), tool: 1, toolGrade: 2 }), 100 * 7 * 25);
+    assert.equal(toolGradePrice({ ...newGame(), toolGrade: 3 }), null);
+  });
+
+  it('does nothing in neutronium, or without enough matter', () => {
+    const neutronium = { ...newGame(), toolGrade: 3, matter: 1e15 };
+    assert.deepEqual(upgradeTool(neutronium), { state: neutronium, events: [] });
+    const broke = { ...newGame(), matter: 99 };
+    assert.deepEqual(upgradeTool(broke), { state: broke, events: [] });
+  });
+
+  it('does nothing once the run is complete', () => {
+    const done = { ...clickMany(newGame(100), 100).state, matter: 1e6 };
+    assert.deepEqual(upgradeTool(done), { state: done, events: [] });
+  });
+});
+
 describe('buyTool', () => {
-  it('buys the next tool with matter from the stock', () => {
-    const state = { ...newGame(), matter: 600 };
+  it('buys the next tool in neutronium, for 500 clicks; it comes in wood', () => {
+    const state = { ...newGame(), toolGrade: 3, matter: 5_100 };
+    assert.equal(nextToolPrice(state), 5_000);
     const { state: next, events } = buyTool(state);
     assert.equal(next.tool, 1);
+    assert.equal(next.toolGrade, 0);
     assert.equal(next.matter, 100);
     assert.deepEqual(events, [{ type: 'x.tool_bought', payload: { tier: 2 } }]);
   });
 
-  it('makes each click take the capacity of the new tool', () => {
-    const state = buyTool({ ...newGame(), matter: toolPrice(1) }).state;
+  it('makes each click take the capacity of the new tool, in wood', () => {
+    const state = buyTool({ ...newGame(), toolGrade: 3, matter: 5_000 }).state;
     assert.equal(gramsPerClick(state), 25);
     const after = click(state, 0).state;
     assert.equal(after.mass, START_MASS - 25);
     assert.equal(after.matter, 25);
   });
 
+  it('does nothing before neutronium', () => {
+    for (const toolGrade of [0, 1, 2]) {
+      const state = { ...newGame(), toolGrade, matter: 1e15 };
+      assert.deepEqual(buyTool(state), { state, events: [] });
+    }
+  });
+
   it('does nothing without enough matter', () => {
-    const state = { ...newGame(), matter: toolPrice(1) - 1 };
+    const state = { ...newGame(), toolGrade: 3, matter: 4_999 };
     assert.deepEqual(buyTool(state), { state, events: [] });
   });
 
   it('climbs from the teaspoon to the supertanker, then has nothing left to buy', () => {
-    let state: GameState = { ...newGame(), matter: 1e15 };
+    let state: GameState = { ...newGame(), matter: 1e18 };
     const tiers: number[] = [];
     for (let i = 1; i < TOOLS.length; i++) {
+      for (let grade = 0; grade < 3; grade++) state = upgradeTool(state).state;
       const result = buyTool(state);
       state = result.state;
       for (const event of result.events) if (event.type === 'x.tool_bought') tiers.push(event.payload.tier);
     }
     assert.deepEqual(tiers, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert.equal(gramsPerClick(state), 275_000e6);
+    for (let grade = 0; grade < 3; grade++) state = upgradeTool(state).state;
+    assert.equal(gramsPerClick(state), 10 * 275_000e6);
+    assert.equal(nextToolPrice(state), null);
     assert.deepEqual(buyTool(state), { state, events: [] });
   });
 
   it('does nothing once the run is complete', () => {
-    const done = { ...clickMany(newGame(100), 100).state, matter: 1e6 };
+    const done = { ...clickMany(newGame(100), 100).state, toolGrade: 3, matter: 1e6 };
     assert.deepEqual(buyTool(done), { state: done, events: [] });
   });
 });
@@ -311,8 +367,9 @@ describe('restart', () => {
 
 describe('save', () => {
   it('round-trips through JSON', () => {
-    const playing = buyTool({ ...clickMany(newGame(), 42).state, matter: 1e3 }).state;
+    const playing = upgradeTool(buyTool({ ...clickMany(newGame(), 42).state, toolGrade: 3, matter: 1e4 }).state).state;
     assert.equal(playing.tool, 1);
+    assert.equal(playing.toolGrade, 1);
     assert.deepEqual(importSave(exportSave(playing)), playing);
     const done = clickMany(newGame(100), 100).state;
     assert.deepEqual(importSave(exportSave(done)), done);
@@ -331,11 +388,12 @@ describe('save', () => {
       bestDurationS: 12.5,
     };
     assert.deepEqual(importSave(JSON.stringify(v2)), {
-      version: 5,
+      version: 6,
       startMass: 1e15,
       mass: 1e15 - 42,
       matter: 42,
       tool: 0,
+      toolGrade: 0,
       workers: newWorkers(),
       buildings: newBuildings(),
       refined: 0,
@@ -349,12 +407,13 @@ describe('save', () => {
 
   it('converts a save of version 3 with no worker', () => {
     const v3 = { ...JSON.parse(exportSave({ ...newGame(), tool: 2 })), version: 3 };
+    delete v3.toolGrade;
     delete v3.workers;
     delete v3.buildings;
     delete v3.refined;
     delete v3.tickedAt;
     const state = importSave(JSON.stringify(v3));
-    assert.equal(state.version, 5);
+    assert.equal(state.version, 6);
     assert.equal(state.tool, 2);
     assert.deepEqual(state.workers, newWorkers());
   });
@@ -362,13 +421,25 @@ describe('save', () => {
   it('converts a save of version 4 with no refinery nor building, and keeps the crew', () => {
     const crewed = hired(2);
     const v4 = { ...JSON.parse(exportSave(crewed)), version: 4 };
+    delete v4.toolGrade;
     delete v4.buildings;
     delete v4.refined;
     const state = importSave(JSON.stringify(v4));
-    assert.equal(state.version, 5);
+    assert.equal(state.version, 6);
     assert.deepEqual(state.workers, crewed.workers);
     assert.deepEqual(state.buildings, newBuildings());
     assert.equal(state.refined, 0);
+  });
+
+  it('converts a save of version 5: its tool comes in wood', () => {
+    const v5 = { ...JSON.parse(exportSave({ ...hired(1), tool: 4, refined: 12 })), version: 5 };
+    delete v5.toolGrade;
+    const state = importSave(JSON.stringify(v5));
+    assert.equal(state.version, 6);
+    assert.equal(state.tool, 4);
+    assert.equal(state.toolGrade, 0);
+    assert.equal(state.refined, 12);
+    assert.equal(state.workers.workers.length, 1);
   });
 
   it('round-trips refineries, buildings and refined matter', () => {
@@ -399,12 +470,13 @@ describe('save', () => {
   it('rejects broken saves with a readable message', () => {
     assert.throws(() => importSave('nope'), /pas du JSON/);
     assert.throws(() => importSave('[]'), /objet JSON/);
-    assert.throws(() => importSave('{"version":6}'), /Version de sauvegarde inconnue/);
+    assert.throws(() => importSave('{"version":7}'), /Version de sauvegarde inconnue/);
     const valid = JSON.parse(exportSave(newGame()));
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: -1 })), /mass/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, matter: 'beaucoup' })), /matter/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, tool: TOOLS.length })), /tool/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, tool: 1.5 })), /tool/);
+    assert.throws(() => importSave(JSON.stringify({ ...valid, toolGrade: 4 })), /toolGrade/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 2e15 })), /incohérente/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 0 })), /incohérente/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, workers: [] })), /workers/);
