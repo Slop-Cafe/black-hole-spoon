@@ -59,7 +59,23 @@ button:disabled {
   margin: 2rem 0;
 }
 
+.stage {
+  position: relative;
+  width: 100%;
+  max-width: 24rem;
+}
+
+/* The workers walk over the hole, without catching its clicks. */
+.workers-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .hole {
+  display: block;
   width: 100%;
   max-width: 24rem;
   aspect-ratio: 1;
