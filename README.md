@@ -48,7 +48,7 @@ src/slop.d.ts           types du SDK (window.Slop)
 src/style.css           styles
 scripts/commits.mjs     commits.json depuis git log, co-auteurs compris (pour le générique)
 scripts/deploy.sh       archive + commits.json + appel de l'endpoint de déploiement
-.github/workflows/      deploy.yml (push sur main), ci.yml (PR), claim.yml (/claim sur une issue)
+.github/workflows/      deploy.yml (lancé à la main), ci.yml (PR), claim.yml (/claim sur une issue)
 .github/ISSUE_TEMPLATE/ modèle d'issue « Tâche » ; pull_request_template.md pour les PR
 AGENTS.md               conventions pour les agents qui développent le jeu
 SPEC.md                 la spec vivante, tenue par l'agent de spec
@@ -60,11 +60,12 @@ Le travail passe par les issues, avec les dépendances natives de GitHub (« Blo
 
 ## Déploiement
 
-Le workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) tourne à chaque push sur `main` :
+Le workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) ne part pas tout seul : on le lance à la main (**Actions** > **Déploiement** > **Run workflow**), et pour l'instant seul un admin du repo le peut (sa première étape arrête les autres). Il fait :
 
-1. `actions/checkout` avec `fetch-depth: 0` : tout l'historique, pour le générique ;
-2. `npm ci`, `npm test`, `npm run build` → `dist/` ;
-3. [`scripts/deploy.sh`](scripts/deploy.sh) : `node scripts/commits.mjs > commits.json`, `tar -czf build.tgz -C dist .`, puis `POST ${SLOP_CAFE_URL}/api/slops/<slug>/builds` avec `Authorization: Bearer $DEPLOY_TOKEN`, `hash` (le SHA du commit), `archive`, `commits` et `notes` (le sujet du dernier commit).
+1. vérifie que la personne qui l'a lancé est admin du repo ;
+2. `actions/checkout` avec `fetch-depth: 0` : tout l'historique, pour le générique ;
+3. `npm ci`, `npm test`, `npm run build` → `dist/` ;
+4. [`scripts/deploy.sh`](scripts/deploy.sh) : `node scripts/commits.mjs > commits.json`, `tar -czf build.tgz -C dist .`, puis `POST ${SLOP_CAFE_URL}/api/slops/<slug>/builds` avec `Authorization: Bearer $DEPLOY_TOKEN`, `hash` (le SHA du commit), `archive`, `commits` et `notes` (le sujet du dernier commit).
 
 Le slug est le nom du repo (`github.event.repository.name`). Relancer le workflow sur un commit déjà déployé n'est pas une erreur : le backend répond 409 (les URL de build sont immuables) et le script s'arrête là. Dans le repo `slop-template` lui-même, le jeu est testé et construit, mais pas déployé.
 
