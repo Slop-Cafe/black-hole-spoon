@@ -47,12 +47,15 @@ export function nextTool(ownedIndex: number): Tool | null {
   return TOOLS[ownedIndex + 1] ?? null;
 }
 
-/** A material of the tool in hand (D5 in SPEC.md): it multiplies the capacity of the tool. */
+/**
+ * A material of the tool in hand (D5 in SPEC.md): it multiplies the capacity of the tool. The
+ * multiplier depends on the gap to the next tool (D7), see {@link toolCapacity}.
+ */
 export interface Grade {
   id: string;
   /** Name shown to the player. */
   name: string;
-  /** Capacity multiplier. */
+  /** Capacity multiplier of the last tool, which has no next one (D5). */
   multiplier: number;
 }
 
@@ -73,13 +76,23 @@ export const GRADE_PRICE_CLICKS = 100;
 /** The next tool costs this many clicks of the tool in hand, in neutronium. */
 export const NEXT_TOOL_PRICE_CLICKS = 500;
 
-/** Matter taken per click by the tool at `toolIndex` in the material at `grade`, in grams. */
+/**
+ * Matter taken per click by the tool at `toolIndex` in the material at `grade`, in grams.
+ *
+ * No step back when changing tools (D7 in SPEC.md): with r the capacity of the next tool divided by
+ * the capacity of this one, wood takes ×1, iron ×r^¼, diamond ×r^½ and neutronium ×r^¾. Each
+ * purchase, material or next tool, multiplies the capacity by r^¼. The last tool has no next one:
+ * it keeps the fixed multipliers of {@link GRADES}.
+ */
 export function toolCapacity(toolIndex: number, grade: number): number {
   const tool = TOOLS[toolIndex];
   const material = GRADES[grade];
   if (tool === undefined) throw new RangeError(`Palier d'outil inconnu : ${toolIndex}.`);
   if (material === undefined) throw new RangeError(`Matériau inconnu : ${grade}.`);
-  return tool.capacityG * material.multiplier;
+  const next = nextTool(toolIndex);
+  if (next === null) return tool.capacityG * material.multiplier;
+  const ratio = next.capacityG / tool.capacityG;
+  return tool.capacityG * ratio ** (grade / GRADES.length);
 }
 
 /** Price of the next material, in grams: {@link GRADE_PRICE_CLICKS} clicks in the current one. Null in neutronium. */

@@ -36,7 +36,7 @@ import {
   upgradeCrewTool,
   upgradeTool,
 } from './game.ts';
-import { GRADES, nextTool, TOOLS } from './tools.ts';
+import { GRADES, nextTool, toolCapacity, TOOLS } from './tools.ts';
 import { legMs, speedUpgradePrice, workerPrice, workersOnBreak } from './workers.ts';
 import { startWorkersView } from './workers-view.ts';
 
@@ -199,7 +199,7 @@ function renderShop(): void {
   const nextGrade = GRADES[state.toolGrade + 1];
   ui.upgradeTool.hidden = gradePrice === null || nextGrade === undefined;
   if (gradePrice !== null && nextGrade !== undefined) {
-    const capacity = (TOOLS[state.tool]?.capacityG ?? 0) * nextGrade.multiplier;
+    const capacity = toolCapacity(state.tool, state.toolGrade + 1);
     ui.upgradeTool.textContent = `Passer en ${nextGrade.name.toLowerCase()} (${formatGrams(capacity)} par clic) · ${formatGrams(gradePrice)}`;
     ui.upgradeTool.disabled = done || state.matter < gradePrice;
   }
