@@ -66,6 +66,23 @@ Idée de **Damso** : le scaling était cassé, avec un saut de prix énorme entr
 - Prix d'un matériau : **100 clics** au matériau actuel (fer : 100 × capacité, diamant : 100 × 3 × capacité, neutronium : 100 × 7 × capacité). Chiffre choisi par le product owner, à régler en jouant.
 - Le matériau ne concerne que l'outil du clic. L'outil des ouvriers garde son prix (20 × sa capacité) pour l'instant.
 
+### Pas de recul au changement d'outil — D7
+
+Idée de **Damso** : « y'a du backtrack dans les upgrades » (D5). Avec les multiplicateurs fixes ×1, ×3, ×7, ×10, un outil en neutronium retire plus que l'outil suivant tout neuf en bois dès que l'écart entre deux paliers est inférieur à ×10 : la louche en neutronium retire 1 kg, le saladier en bois 500 g. Pareil du saladier au seau, du seau à la poubelle, de la poubelle à la benne de chantier.
+
+Les multiplicateurs ne sont donc plus fixes : ils dépendent de l'écart *r* entre l'outil en main et le suivant (*r* = capacité du suivant ÷ capacité de l'outil en main) :
+
+| Matériau | Multiplicateur |
+|---|---|
+| Bois | ×1 |
+| Fer | ×r^¼ |
+| Diamant | ×r^½ |
+| Neutronium | ×r^¾ |
+
+- Chaque achat, matériau ou outil, multiplie la capacité par le même facteur r^¼ : le nouvel outil en bois retire toujours plus que l'ancien en neutronium, jamais moins. Exemple : louche 100 g, 150 g, 224 g, 334 g, puis saladier en bois 500 g.
+- Le dernier outil (supertanker) n'a pas de suivant : il garde les multiplicateurs de D5 (×1, ×3, ×7, ×10).
+- Les prix gardent leur règle en clics (100 clics par matériau, 500 clics en neutronium pour l'outil suivant) : ils suivent donc la nouvelle capacité. Damso parlait de « scaler les prix des matériaux » ; c'est la capacité qui reculait, d'où ce choix du product owner, à régler en jouant.
+
 ### Ouvriers — D3
 
 Idée de **Damso** :
@@ -73,6 +90,7 @@ Idée de **Damso** :
 - On achète des ouvriers avec de la matière (prix croissant à chaque ouvrier).
 - Chaque ouvrier fait vraiment le trajet : il marche jusqu'au trou noir, puise, revient, jette sa charge, ce qui ajoute la matière au stock. Un trajet prend du temps : **2,5 s aller, 2,5 s retour** (deux fois plus rapide qu'au premier build, D6).
 - Tous les **10 trajets**, l'ouvrier fume une clope : **pause de 20 s**.
+- **Patch de nicotine** (D8, idée de **Damso**) : un upgrade de groupe qui augmente le nombre de trajets entre deux pauses clope. Chaque niveau ajoute **5 trajets** (10, 15, 20…) ; la pause garde ses 20 s. Le prix monte à chaque niveau, comme la vitesse de marche. Chiffres du product owner, à régler en jouant.
 - Les upgrades s'appliquent **à tout le groupe**, jamais à un ouvrier seul : vitesse de marche, et outil des ouvriers (qui suit le même catalogue que les outils de clic).
 - On voit les ouvriers marcher à l'écran, et leur pause clope.
 
@@ -107,6 +125,8 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D4 — La chaîne de production.** Matière → raffineur → matière raffinée → bâtiments qui logent les ouvriers. #game-design · Damso · 2026-12-09 22:18 UTC (1580348047605502094).
 - **D5 — Les matériaux des outils.** Bois ×1, fer ×3, diamant ×7, neutronium ×10, avant de pouvoir acheter l'outil suivant à 500 clics : « le scaling est pêté ». #game-design · Damso · 2026-12-09 23:12 UTC (1580361616120352819).
 - **D6 — Des ouvriers deux fois plus rapides.** #game-design · Damso · 2026-12-09 23:13 UTC (1580361765710209107).
+- **D7 — Pas de recul au changement d'outil.** « il faudrait scaler les prix des matériaux de manière à ce qu'on backtrack pas quand on passe à l'outil suivant ». #game-design · Damso · 2026-12-10 08:03 UTC (1580495067112538225).
+- **D8 — Le patch de nicotine.** « upgrade ouvriers : nicotine patch => augmente le nombre de trajets entre les pauses clopes ». #game-design · Damso · 2026-12-10 08:04 UTC (1580495325649698817).
 
 ## Sondages en cours
 
@@ -117,4 +137,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-09T23:13:26.647Z
+Discussions lues jusqu'au : 2026-12-10T08:04:09.818Z
