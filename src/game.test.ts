@@ -111,7 +111,9 @@ describe('click', () => {
 
 describe('tool materials', () => {
   it('goes from wood to iron, diamond and neutronium, each click taking more', () => {
-    let state: GameState = { ...newGame(), matter: 100 + 300 + 700 };
+    // The teaspoon is 25 times smaller than the tablespoon: each material multiplies a click by 25^¼ = √5 (D7).
+    const root5 = Math.sqrt(5);
+    let state: GameState = { ...newGame(), matter: 100 * (1 + root5 + 5) };
     const events: GameEvent[] = [];
     const perClick = [gramsPerClick(state)];
     for (let i = 0; i < 3; i++) {
@@ -120,9 +122,10 @@ describe('tool materials', () => {
       events.push(...result.events);
       perClick.push(gramsPerClick(state));
     }
-    assert.deepEqual(perClick, [1, 3, 7, 10]);
+    const expected = [1, root5, 5, 5 * root5];
+    perClick.forEach((grams, i) => assert.ok(Math.abs(grams - (expected[i] ?? 0)) < 1e-9, `${grams}`));
     assert.equal(state.toolGrade, 3);
-    assert.equal(state.matter, 0);
+    assert.ok(Math.abs(state.matter) < 1e-9);
     assert.deepEqual(events, [
       { type: 'x.tool_graded', payload: { tier: 1, grade: 2 } },
       { type: 'x.tool_graded', payload: { tier: 1, grade: 3 } },
@@ -132,7 +135,7 @@ describe('tool materials', () => {
 
   it('costs 100 clicks in the current material', () => {
     assert.equal(toolGradePrice({ ...newGame(), tool: 1 }), 2_500);
-    assert.equal(toolGradePrice({ ...newGame(), tool: 1, toolGrade: 2 }), 100 * 7 * 25);
+    assert.equal(toolGradePrice({ ...newGame(), tool: 1, toolGrade: 2 }), 100 * 2 * 25);
     assert.equal(toolGradePrice({ ...newGame(), toolGrade: 3 }), null);
   });
 
@@ -151,21 +154,22 @@ describe('tool materials', () => {
 
 describe('buyTool', () => {
   it('buys the next tool in neutronium, for 500 clicks; it comes in wood', () => {
-    const state = { ...newGame(), toolGrade: 3, matter: 5_100 };
-    assert.equal(nextToolPrice(state), 5_000);
+    const price = 500 * 25 ** 0.75;
+    const state = { ...newGame(), toolGrade: 3, matter: price + 100 };
+    assert.equal(nextToolPrice(state), price);
     const { state: next, events } = buyTool(state);
     assert.equal(next.tool, 1);
     assert.equal(next.toolGrade, 0);
-    assert.equal(next.matter, 100);
+    assert.ok(Math.abs(next.matter - 100) < 1e-9);
     assert.deepEqual(events, [{ type: 'x.tool_bought', payload: { tier: 2 } }]);
   });
 
   it('makes each click take the capacity of the new tool, in wood', () => {
-    const state = buyTool({ ...newGame(), toolGrade: 3, matter: 5_000 }).state;
+    const state = buyTool({ ...newGame(), toolGrade: 3, matter: 6_000 }).state;
     assert.equal(gramsPerClick(state), 25);
     const after = click(state, 0).state;
     assert.equal(after.mass, START_MASS - 25);
-    assert.equal(after.matter, 25);
+    assert.equal(after.matter, 6_000 - 500 * 25 ** 0.75 + 25);
   });
 
   it('does nothing before neutronium', () => {
@@ -176,7 +180,7 @@ describe('buyTool', () => {
   });
 
   it('does nothing without enough matter', () => {
-    const state = { ...newGame(), toolGrade: 3, matter: 4_999 };
+    const state = { ...newGame(), toolGrade: 3, matter: 5_590 };
     assert.deepEqual(buyTool(state), { state, events: [] });
   });
 
