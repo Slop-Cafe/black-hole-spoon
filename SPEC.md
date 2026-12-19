@@ -103,6 +103,16 @@ Idée de **Damso** : « avec la matière du trou noir tu peux construire un raff
 
 Les noms et les chiffres des bâtiments sont libres tant que personne ne les discute sur Discord : dans le doute, l'absurde l'emporte.
 
+### Écran — D9
+
+Idée de **Damso** (redesign) :
+
+- **En haut** : à gauche le titre, le sous-titre et le nom du joueur ; au milieu la matière en stock ; à droite la masse restante du trou noir, avec le timer en dessous.
+- **Au centre**, le trou noir. L'outil en main devient **un bouton rond** posé au-dessus du trou noir, à sa droite (achat du matériau et de l'outil suivant).
+- **À gauche, les ouvriers**, stylés un peu sci-fi : leurs compteurs, et un **bonhomme bâton** dont une ligne part de la **main** vers l'upgrade d'outil de groupe et une autre de la **jambe** vers l'upgrade de marche (le patch de nicotine, D8, y trouve sa place aussi). Le **gros bouton Embaucher** en dessous.
+- **À droite, le chantier** : le raffineur (acheter, **allumer / éteindre**), le logement et le stock de matière raffinée. Animé comme les ouvriers au bord du trou noir, avec des formes simples, et « un peu de vie ».
+- **Raffineur on/off** : un interrupteur pour tous les raffineurs. Éteints, ils ne consomment plus de matière et ne produisent plus de matière raffinée. Allumés au départ. Choix du product owner : un seul interrupteur pour le groupe, comme les upgrades des ouvriers.
+
 ## Progression
 
 - Paliers d'outils 1 à 11 (D2), puis les ouvriers, puis le raffineur et les bâtiments.
@@ -114,6 +124,7 @@ Les noms et les chiffres des bâtiments sont libres tant que personne ne les dis
 - Le contraste entre l'objet cosmique et l'outil de cuisine est la blague centrale : un trou noir de film de science-fiction, vidé à la cuillère à café.
 - Des ouvriers de chantier ordinaires, qui font leur pause clope au bord d'un horizon des événements.
 - Le trou noir est dessiné avec un disque d'accrétion lumineux, comme dans les rendus scientifiques (Damso cite Interstellar). Pas de reprise d'une image ou d'un plan du film.
+- **Easter egg obligatoire** (D10, idée de **Damso**) : l'image `public/easter-egg.png` (deux types assis dans l'herbe qui versent le trou noir dans leur tasse de thé à la petite cuillère, sous le titre « BLACK HOLE SPOON »). Damso est sur la photo et a donné son accord. Déclencheur, choix du product owner : **7 clics de suite sur le titre** l'affichent en plein écran ; un clic la ferme.
 
 ## Décisions
 
@@ -127,6 +138,8 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D6 — Des ouvriers deux fois plus rapides.** #game-design · Damso · 2026-12-09 23:13 UTC (1580361765710209107).
 - **D7 — Pas de recul au changement d'outil.** « il faudrait scaler les prix des matériaux de manière à ce qu'on backtrack pas quand on passe à l'outil suivant ». #game-design · Damso · 2026-12-10 08:03 UTC (1580495067112538225).
 - **D8 — Le patch de nicotine.** « upgrade ouvriers : nicotine patch => augmente le nombre de trajets entre les pauses clopes ». #game-design · Damso · 2026-12-10 08:04 UTC (1580495325649698817).
+- **D9 — Le redesign de l'écran.** Bandeau du haut, bouton d'outil rond, ouvriers sci-fi à gauche avec le bonhomme bâton, chantier animé à droite avec raffineur on/off. #game-design · Damso · 2026-12-19 22:40 UTC (1583977430647836763).
+- **D10 — L'easter egg.** « un easter egg obligatoire avec cette image ». #game-design · Damso · 2026-12-19 22:41 UTC (1583977512222986350).
 
 ## Sondages en cours
 
@@ -137,4 +150,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-10T08:04:09.818Z
+Discussions lues jusqu'au : 2026-12-19T22:41:07.793Z
