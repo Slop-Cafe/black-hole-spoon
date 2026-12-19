@@ -150,36 +150,44 @@ button:disabled {
   text-align: center;
 }
 
-/* Room on the right for the round tool button, which sits over the hole's top-right edge. */
+/* The hole, with the tools under it (D11). */
 .stage {
   position: relative;
-  width: min(24rem, 100% - 2rem);
-  margin-right: 2rem;
+  width: min(24rem, 100%);
 }
 
-/* The tool in hand: a round button over the hole, on its right. */
-.tool-button {
-  position: absolute;
-  top: -0.5rem;
-  right: -2.5rem;
-  z-index: 1;
+/* « Outil actuel » → « Outil suivant », side by side under the hole. */
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: min(28rem, 100%);
+}
+
+.tool-card {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 13rem;
   display: grid;
-  place-content: center;
+  align-content: start;
   gap: 0.15rem;
-  width: 9.5rem;
-  aspect-ratio: 1;
-  padding: 1.1rem;
+  align-self: stretch;
+  padding: 0.6rem 0.7rem;
   border-width: 3px;
-  border-radius: 50%;
-  background: var(--bg);
-  font-size: 0.75rem;
-  line-height: 1.2;
+  font-size: 0.8rem;
+  line-height: 1.25;
   text-align: center;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
-.tool-button strong {
-  font-size: 0.85rem;
+.tool-card[hidden],
+.tool-arrow[hidden] {
+  display: none;
+}
+
+.tool-card strong {
+  font-size: 0.95rem;
 }
 
 .tool-label {
@@ -194,28 +202,29 @@ button:disabled {
   color: var(--accent);
 }
 
-.tool-offer:empty {
-  display: none;
+.tool-arrow {
+  flex: none;
+  color: var(--accent);
+  font-size: 1.5rem;
 }
 
-/* Disabled only means "not enough matter yet": the tool in hand stays readable. */
-.tool-button:disabled {
+/* Disabled only means "not enough matter yet" (or neutronium reached): the tool in hand stays readable. */
+#tool-button:disabled {
   opacity: 1;
 }
 
-.tool-button:disabled .tool-offer {
+#tool-button:disabled .tool-offer {
   opacity: 0.6;
 }
 
 @media (max-width: 40rem) {
-  .tool-button {
-    width: 7.5rem;
-    padding: 0.7rem;
-    font-size: 0.65rem;
+  .tool-card {
+    padding: 0.5rem;
+    font-size: 0.7rem;
   }
 
-  .tool-button strong {
-    font-size: 0.75rem;
+  .tool-card strong {
+    font-size: 0.8rem;
   }
 }
 
