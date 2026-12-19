@@ -50,6 +50,7 @@ import {
 import { startWorkersView } from './workers-view.ts';
 import { startCrewPanel } from './crew-panel.ts';
 import { startSiteView } from './site-view.ts';
+import { startEasterEgg } from './easter-egg.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -501,6 +502,8 @@ async function start(): Promise<void> {
 }
 
 startCrewPanel($('crew-rig'));
+const bannerTitle = document.querySelector<HTMLElement>('.banner h1');
+if (bannerTitle) startEasterEgg(bannerTitle);
 startWorkersView(ui.workersLayer, () => ({ crew: state.workers, fraction: remainingFraction(state) }));
 startSiteView(ui.siteScene, () => ({
   refineries: state.buildings.refineries,

@@ -42,6 +42,7 @@ main {
 .banner h1 {
   margin: 0;
   font-size: 1.6rem;
+  user-select: none;
 }
 
 .banner p {
@@ -473,4 +474,37 @@ footer .note {
 .import input {
   display: block;
   margin-top: 0.25rem;
+}
+
+/* Easter egg (D10): 7 clicks on the title show the image full screen, a click or Escape closes it. */
+.easter-egg {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 85%);
+  cursor: zoom-out;
+  animation: easter-egg-fade 0.4s ease-out;
+}
+
+.easter-egg img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  animation: easter-egg-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes easter-egg-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes easter-egg-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-12deg);
+  }
 }
