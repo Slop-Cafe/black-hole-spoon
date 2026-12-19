@@ -108,10 +108,21 @@ Les noms et les chiffres des bâtiments sont libres tant que personne ne les dis
 Idée de **Damso** (redesign) :
 
 - **En haut** : à gauche le titre, le sous-titre et le nom du joueur ; au milieu la matière en stock ; à droite la masse restante du trou noir, avec le timer en dessous.
-- **Au centre**, le trou noir. L'outil en main devient **un bouton rond** posé au-dessus du trou noir, à sa droite (achat du matériau et de l'outil suivant).
+- **Au centre**, le trou noir. ~~Bouton rond de l'outil au-dessus du trou noir~~ : remplacé par D11, voir « Retouches du redesign ».
 - **À gauche, les ouvriers**, stylés un peu sci-fi : leurs compteurs, et un **bonhomme bâton** dont une ligne part de la **main** vers l'upgrade d'outil de groupe et une autre de la **jambe** vers l'upgrade de marche (le patch de nicotine, D8, y trouve sa place aussi). Le **gros bouton Embaucher** en dessous.
 - **À droite, le chantier** : le raffineur (acheter, **allumer / éteindre**), le logement et le stock de matière raffinée. Animé comme les ouvriers au bord du trou noir, avec des formes simples, et « un peu de vie ».
 - **Raffineur on/off** : un interrupteur pour tous les raffineurs. Éteints, ils ne consomment plus de matière et ne produisent plus de matière raffinée. Allumés au départ. Choix du product owner : un seul interrupteur pour le groupe, comme les upgrades des ouvriers.
+
+### Retouches du redesign — D11
+
+Retour de **Damso** sur le build du redesign (D9) :
+
+- **Panneau des ouvriers moins chargé** : plus de longs paragraphes. Les infos sont structurées, une ligne libellé / valeur chacune : ouvriers, en pause clope, logements, outil du groupe et sa capacité par trajet, durée de l'aller-retour, trajets avant la pause. Le bonhomme bâton et ses fils restent.
+- **Outils sous le trou noir** : le bouton rond disparaît. Sous le trou noir, un bouton **« outil actuel »** (nom, matériau, capacité par clic), une **flèche**, puis un bouton **« outil suivant »** (nom, capacité en bois, prix). Chacun porte ses stats.
+  - Le bouton de l'outil actuel achète le matériau suivant (prix et capacité après achat affichés) ; en neutronium, il l'indique.
+  - Le bouton de l'outil suivant l'achète ; il reste grisé tant que l'outil actuel n'est pas en neutronium. Au dernier outil, la flèche et le bouton suivant disparaissent.
+  - La phrase « L'outil suivant se vend quand celui-ci est en … » est retirée : le bouton grisé suffit.
+  - Le partage des rôles entre les deux boutons est un choix du product owner.
 
 ## Progression
 
@@ -140,6 +151,9 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D8 — Le patch de nicotine.** « upgrade ouvriers : nicotine patch => augmente le nombre de trajets entre les pauses clopes ». #game-design · Damso · 2026-12-10 08:04 UTC (1580495325649698817).
 - **D9 — Le redesign de l'écran.** Bandeau du haut, bouton d'outil rond, ouvriers sci-fi à gauche avec le bonhomme bâton, chantier animé à droite avec raffineur on/off. #game-design · Damso · 2026-12-19 22:40 UTC (1583977430647836763).
 - **D10 — L'easter egg.** « un easter egg obligatoire avec cette image ». #game-design · Damso · 2026-12-19 22:41 UTC (1583977512222986350).
+- **D11 — Retouches du redesign.** « panneau ouvrier : moins busy. Affiche les infos de manière structurée […] outil : mets plutôt en dessous du trou noir un bouton "outil actuel" une flèche "outil suivant". chacun porte ses stats. enlève la phrase "l'outil suivant se vend ...." ». #game-design · Damso · 2026-12-19 23:20 UTC (1583987542880165898).
+
+Le sondage « [TEST] Sondage de test du product owner, ne compte pas : la cuillère préférée ? » (#votes, 2026-12-19, 1583985729653055679) n'était qu'un test du système de sondage, demandé par l'admin : sa décision `adopted` ne s'applique pas.
 
 ## Sondages en cours
 
@@ -150,4 +164,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-19T22:41:07.793Z
+Discussions lues jusqu'au : 2026-12-19T23:20:59.288Z
