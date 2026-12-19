@@ -32,12 +32,20 @@ import {
   START_MASS,
   tick,
   toolGradePrice,
+  upgradeCrewPatch,
   upgradeCrewSpeed,
   upgradeCrewTool,
   upgradeTool,
 } from './game.ts';
 import { GRADES, nextTool, toolCapacity, TOOLS } from './tools.ts';
-import { legMs, speedUpgradePrice, workerPrice, workersOnBreak } from './workers.ts';
+import {
+  legMs,
+  patchUpgradePrice,
+  speedUpgradePrice,
+  tripsBeforeBreak,
+  workerPrice,
+  workersOnBreak,
+} from './workers.ts';
 import { startWorkersView } from './workers-view.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
@@ -86,8 +94,10 @@ const ui = {
   crewTool: $('crew-tool'),
   crewToolCapacity: $('crew-tool-capacity'),
   crewTrip: $('crew-trip'),
+  crewTripsPerBreak: $('crew-trips-per-break'),
   hire: $<HTMLButtonElement>('hire'),
   crewSpeed: $<HTMLButtonElement>('crew-speed'),
+  crewPatch: $<HTMLButtonElement>('crew-patch'),
   crewToolUp: $<HTMLButtonElement>('crew-tool-up'),
   crewNote: $('crew-note'),
   refined: $('refined'),
@@ -229,6 +239,7 @@ function renderCrew(): void {
   ui.crewTool.textContent = TOOLS[crew.toolLevel]?.name ?? '';
   ui.crewToolCapacity.textContent = formatGrams(gramsPerTrip(state));
   ui.crewTrip.textContent = `${((2 * legMs(crew.speedLevel)) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`;
+  ui.crewTripsPerBreak.textContent = String(tripsBeforeBreak(crew.patchLevel));
 
   const hirePrice = workerPrice(crew.workers.length);
   ui.hire.textContent = `Embaucher · ${formatGrams(hirePrice)}`;
@@ -236,6 +247,9 @@ function renderCrew(): void {
   const speedPrice = speedUpgradePrice(crew.speedLevel);
   ui.crewSpeed.textContent = `Marcher plus vite · ${formatGrams(speedPrice)}`;
   ui.crewSpeed.disabled = done || state.matter < speedPrice;
+  const patchPrice = patchUpgradePrice(crew.patchLevel);
+  ui.crewPatch.textContent = `Patch de nicotine : ${tripsBeforeBreak(crew.patchLevel + 1)} trajets entre deux pauses · ${formatGrams(patchPrice)}`;
+  ui.crewPatch.disabled = done || state.matter < patchPrice;
   const toolPriceForCrew = crewToolPrice(state);
   const next = nextTool(crew.toolLevel);
   ui.crewToolUp.hidden = toolPriceForCrew === null || next === null;
@@ -408,6 +422,7 @@ ui.buyTool.addEventListener('click', () => {
 for (const [button, buy] of [
   [ui.hire, hireWorker],
   [ui.crewSpeed, upgradeCrewSpeed],
+  [ui.crewPatch, upgradeCrewPatch],
   [ui.crewToolUp, upgradeCrewTool],
 ] as const) {
   button.addEventListener('click', () => {

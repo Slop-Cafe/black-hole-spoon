@@ -1,6 +1,7 @@
 /**
  * The workers (D3 in SPEC.md): each one walks to the black hole, scoops, walks back and dumps the
- * load into the stock. Every {@link TRIPS_BEFORE_BREAK} trips, a cigarette break. Upgrades apply to
+ * load into the stock. Every {@link TRIPS_BEFORE_BREAK} trips, a cigarette break, a bit later with
+ * each level of nicotine patch (D8). Upgrades apply to
  * the whole crew, never to one worker. Pure rules, without any DOM; `game.ts` wires them in another
  * issue.
  * @module
@@ -9,8 +10,11 @@
 /** One leg of a trip (to the hole or back), in ms, at walking speed level 0 (D6 in SPEC.md). */
 export const LEG_MS = 2_500;
 
-/** Trips a worker makes before a cigarette break. */
+/** Trips a worker makes before a cigarette break, without nicotine patch. */
 export const TRIPS_BEFORE_BREAK = 10;
+
+/** Each level of nicotine patch adds this many trips before the break (D8 in SPEC.md). */
+export const PATCH_TRIPS = 5;
 
 /** Length of the cigarette break, in ms. */
 export const BREAK_MS = 20_000;
@@ -30,6 +34,12 @@ export const SPEED_UPGRADE_BASE_PRICE = 1_000;
 /** Each walking speed upgrade costs this many times the previous one. */
 export const SPEED_UPGRADE_PRICE_GROWTH = 4;
 
+/** Price of the first nicotine patch, in grams of matter. */
+export const PATCH_BASE_PRICE = 2_000;
+
+/** Each nicotine patch costs this many times the previous one. */
+export const PATCH_PRICE_GROWTH = 4;
+
 /** `aller`: walking to the hole; `retour`: walking back with the load; `clope`: on a break. */
 export type WorkerPhase = 'aller' | 'retour' | 'clope';
 
@@ -37,7 +47,7 @@ export interface Worker {
   phase: WorkerPhase;
   /** Time spent in the current phase, in ms. */
   elapsedMs: number;
-  /** Round trips completed (load dumped) since the worker was hired. */
+  /** Round trips completed (load dumped) since the last break, or since the worker was hired. */
   trips: number;
 }
 
@@ -45,6 +55,8 @@ export interface WorkersState {
   workers: Worker[];
   /** Walking speed level of the crew, from 0. */
   speedLevel: number;
+  /** Nicotine patch level of the crew, from 0: {@link PATCH_TRIPS} more trips before the break each. */
+  patchLevel: number;
   /** Tier of the crew's tool in the tool catalog (0: teaspoon). */
   toolLevel: number;
 }
@@ -55,12 +67,17 @@ export type Purchase =
   | { ok: false; reason: 'not-enough-matter' };
 
 export function newWorkers(): WorkersState {
-  return { workers: [], speedLevel: 0, toolLevel: 0 };
+  return { workers: [], speedLevel: 0, patchLevel: 0, toolLevel: 0 };
 }
 
 /** Length of one leg at a speed level, in whole ms (at least 1, so time always moves on). */
 export function legMs(speedLevel: number): number {
   return Math.max(1, Math.round(LEG_MS / SPEED_FACTOR ** speedLevel));
+}
+
+/** Trips a worker makes between two cigarette breaks, at a nicotine patch level. */
+export function tripsBeforeBreak(patchLevel: number): number {
+  return TRIPS_BEFORE_BREAK + PATCH_TRIPS * patchLevel;
 }
 
 function phaseMs(phase: WorkerPhase, leg: number): number {
@@ -73,17 +90,22 @@ export function phaseProgress(state: WorkersState, worker: Worker): number {
 }
 
 /** Moves one worker forward by `dtMs`. Returns the worker and the trips completed meanwhile. */
-function advance(worker: Worker, dtMs: number, leg: number): { worker: Worker; trips: number } {
+function advance(
+  worker: Worker,
+  dtMs: number,
+  leg: number,
+  perBreak: number,
+): { worker: Worker; trips: number } {
   let { phase, elapsedMs, trips } = worker;
-  const start = trips;
+  let done = 0;
   let left = dtMs;
-  // A full cycle (10 trips then a break) from the start of a walk: skip it in one step, so that a
-  // tab coming back from the background does not loop over every trip.
-  const cycleMs = TRIPS_BEFORE_BREAK * 2 * leg + BREAK_MS;
+  // A full cycle (all the trips then a break) from the start of a walk: skip it in one step, so
+  // that a tab coming back from the background does not loop over every trip.
+  const cycleMs = perBreak * 2 * leg + BREAK_MS;
   for (;;) {
-    if (phase === 'aller' && elapsedMs === 0 && trips % TRIPS_BEFORE_BREAK === 0) {
+    if (phase === 'aller' && elapsedMs === 0 && trips === 0) {
       const cycles = Math.floor(left / cycleMs);
-      trips += cycles * TRIPS_BEFORE_BREAK;
+      done += cycles * perBreak;
       left -= cycles * cycleMs;
     }
     const remaining = phaseMs(phase, leg) - elapsedMs;
@@ -97,12 +119,14 @@ function advance(worker: Worker, dtMs: number, leg: number): { worker: Worker; t
       phase = 'retour';
     } else if (phase === 'retour') {
       trips += 1;
-      phase = trips % TRIPS_BEFORE_BREAK === 0 ? 'clope' : 'aller';
+      done += 1;
+      phase = trips >= perBreak ? 'clope' : 'aller';
     } else {
+      trips = 0;
       phase = 'aller';
     }
   }
-  return { worker: { phase, elapsedMs, trips }, trips: trips - start };
+  return { worker: { phase, elapsedMs, trips }, trips: done };
 }
 
 /**
@@ -117,9 +141,10 @@ export function tickWorkers(
 ): { state: WorkersState; grams: number } {
   if (!(dtMs > 0) || state.workers.length === 0) return { state, grams: 0 };
   const leg = legMs(state.speedLevel);
+  const perBreak = tripsBeforeBreak(state.patchLevel);
   let trips = 0;
   const workers = state.workers.map((worker) => {
-    const result = advance(worker, dtMs, leg);
+    const result = advance(worker, dtMs, leg, perBreak);
     trips += result.trips;
     return result.worker;
   });
@@ -139,6 +164,11 @@ export function workerPrice(hired: number): number {
 /** Price of the next walking speed upgrade, in grams of matter. */
 export function speedUpgradePrice(speedLevel: number): number {
   return Math.round(SPEED_UPGRADE_BASE_PRICE * SPEED_UPGRADE_PRICE_GROWTH ** speedLevel);
+}
+
+/** Price of the next nicotine patch, in grams of matter. */
+export function patchUpgradePrice(patchLevel: number): number {
+  return Math.round(PATCH_BASE_PRICE * PATCH_PRICE_GROWTH ** patchLevel);
 }
 
 function pay(price: number, matter: number, state: WorkersState): Purchase {
@@ -167,6 +197,17 @@ export function upgradeSpeed(state: WorkersState, matter: number): Purchase {
     worker.phase === 'clope' ? worker : { ...worker, elapsedMs: Math.round(worker.elapsedMs * ratio) },
   );
   return pay(speedUpgradePrice(state.speedLevel), matter, { ...state, speedLevel, workers });
+}
+
+/**
+ * Gives the whole crew a nicotine patch: {@link PATCH_TRIPS} more trips before each break. Trips
+ * already made since the last break still count; the break itself stays as long.
+ */
+export function upgradePatch(state: WorkersState, matter: number): Purchase {
+  return pay(patchUpgradePrice(state.patchLevel), matter, {
+    ...state,
+    patchLevel: state.patchLevel + 1,
+  });
 }
 
 /**

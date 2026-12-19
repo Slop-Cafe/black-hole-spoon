@@ -37,6 +37,8 @@ import {
   hireWorker as hireCrewWorker,
   newWorkers,
   tickWorkers,
+  TRIPS_BEFORE_BREAK,
+  upgradePatch,
   upgradeSpeed,
   upgradeWorkerTool,
   type Worker,
@@ -55,7 +57,7 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
 ];
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -288,6 +290,11 @@ export function upgradeCrewSpeed(state: GameState): GameState {
   return payCrew(state, upgradeSpeed);
 }
 
+/** Gives the whole crew, present and future, a nicotine patch: more trips between two breaks. */
+export function upgradeCrewPatch(state: GameState): GameState {
+  return payCrew(state, upgradePatch);
+}
+
 /** Gives the whole crew, present and future, the next tool of the catalog. */
 export function upgradeCrewTool(state: GameState): GameState {
   const price = crewToolPrice(state);
@@ -321,8 +328,12 @@ export function exportSave(state: GameState): string {
 
 const PHASES: readonly WorkerPhase[] = ['aller', 'retour', 'clope'];
 
-/** Reads the crew of a save, throwing a message for the player if it is broken. */
-function readWorkers(raw: unknown): WorkersState {
+/**
+ * Reads the crew of a save, throwing a message for the player if it is broken. Before version 7,
+ * there was no nicotine patch, and `trips` counted every trip since the hire: the trips since the
+ * last break are what is left over the last 10.
+ */
+function readWorkers(raw: unknown, version: number): WorkersState {
   const invalid = (): never => {
     throw new Error('Champ « workers » invalide.');
   };
@@ -337,11 +348,17 @@ function readWorkers(raw: unknown): WorkersState {
     const phase = PHASES.find((candidate) => candidate === worker.phase) ?? invalid();
     const elapsedMs = worker.elapsedMs;
     if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs) || elapsedMs < 0) invalid();
-    return { phase, elapsedMs: elapsedMs as number, trips: count(worker.trips) };
+    const trips = count(worker.trips);
+    return {
+      phase,
+      elapsedMs: elapsedMs as number,
+      trips: version < 7 && phase !== 'clope' ? trips % TRIPS_BEFORE_BREAK : trips,
+    };
   });
   const toolLevel = count(crew.toolLevel);
   if (toolLevel >= TOOLS.length) invalid();
-  return { workers, speedLevel: count(crew.speedLevel), toolLevel };
+  const patchLevel = version < 7 ? 0 : count(crew.patchLevel);
+  return { workers, speedLevel: count(crew.speedLevel), patchLevel, toolLevel };
 }
 
 /** Reads the refineries and buildings of a save, throwing a message for the player if they are broken. */
@@ -387,8 +404,16 @@ export function importSave(text: string): GameState {
   }
   // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no
   // workers, version 4 no refinery nor building, version 5 no material: its tool comes in wood.
+  // Version 6 had no nicotine patch: its crew gets none.
   const version = save.version;
-  if (version !== SAVE_VERSION && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
+  if (
+    version !== SAVE_VERSION &&
+    version !== 2 &&
+    version !== 3 &&
+    version !== 4 &&
+    version !== 5 &&
+    version !== 6
+  ) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
 
@@ -416,8 +441,8 @@ export function importSave(text: string): GameState {
     mass: amount('mass'),
     matter: amount('matter'),
     tool: version === 2 ? 0 : count('tool'),
-    toolGrade: version === SAVE_VERSION ? count('toolGrade') : 0,
-    workers: version === 2 || version === 3 ? newWorkers() : readWorkers(save.workers),
+    toolGrade: version === 6 || version === SAVE_VERSION ? count('toolGrade') : 0,
+    workers: version === 2 || version === 3 ? newWorkers() : readWorkers(save.workers, version),
     buildings: version === 2 || version === 3 || version === 4 ? newBuildings() : readBuildings(save.buildings),
     refined: version === 2 || version === 3 || version === 4 ? 0 : amount('refined'),
     tickedAt: null,

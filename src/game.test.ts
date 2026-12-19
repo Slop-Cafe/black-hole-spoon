@@ -20,13 +20,14 @@ import {
   START_MASS,
   tick,
   toolGradePrice,
+  upgradeCrewPatch,
   upgradeCrewSpeed,
   upgradeCrewTool,
   upgradeTool,
 } from './game.ts';
 import { BUILDINGS, newBuildings, REFINERY_BASE_PRICE } from './buildings.ts';
 import { TOOLS, toolPrice } from './tools.ts';
-import { BREAK_MS, LEG_MS, legMs, newWorkers, workerPrice } from './workers.ts';
+import { BREAK_MS, LEG_MS, legMs, newWorkers, patchUpgradePrice, workerPrice } from './workers.ts';
 
 /** Clicks `count` times, one every `stepMs`, from `start`. */
 function clickMany(state: GameState, count: number, start = 1_000, stepMs = 100) {
@@ -288,6 +289,20 @@ describe('workers', () => {
     assert.equal(state.matter, 3 * 25);
   });
 
+  it('gives the whole crew a nicotine patch for matter: 15 trips before the break', () => {
+    let state = upgradeCrewPatch({ ...hired(1), matter: patchUpgradePrice(0) });
+    assert.equal(state.workers.patchLevel, 1);
+    assert.equal(state.matter, 0);
+    assert.deepEqual(upgradeCrewPatch(state), state);
+    state = hireWorker({ ...state, matter: 1e9 });
+    state = tick({ ...state, matter: 0 }, 0).state;
+    state = tick(state, 15 * 2 * LEG_MS - 1).state;
+    assert.equal(state.matter, 2 * 14);
+    state = tick(state, 15 * 2 * LEG_MS).state;
+    assert.equal(state.matter, 2 * 15);
+    assert.ok(state.workers.workers.every((worker) => worker.phase === 'clope'));
+  });
+
   it('gives the crew no tool past the supertanker', () => {
     const state = { ...hired(1), matter: 1e15, workers: { ...newWorkers(), toolLevel: TOOLS.length - 1 } };
     assert.deepEqual(upgradeCrewTool(state), state);
@@ -392,7 +407,7 @@ describe('save', () => {
       bestDurationS: 12.5,
     };
     assert.deepEqual(importSave(JSON.stringify(v2)), {
-      version: 6,
+      version: 7,
       startMass: 1e15,
       mass: 1e15 - 42,
       matter: 42,
@@ -417,7 +432,7 @@ describe('save', () => {
     delete v3.refined;
     delete v3.tickedAt;
     const state = importSave(JSON.stringify(v3));
-    assert.equal(state.version, 6);
+    assert.equal(state.version, 7);
     assert.equal(state.tool, 2);
     assert.deepEqual(state.workers, newWorkers());
   });
@@ -429,7 +444,7 @@ describe('save', () => {
     delete v4.buildings;
     delete v4.refined;
     const state = importSave(JSON.stringify(v4));
-    assert.equal(state.version, 6);
+    assert.equal(state.version, 7);
     assert.deepEqual(state.workers, crewed.workers);
     assert.deepEqual(state.buildings, newBuildings());
     assert.equal(state.refined, 0);
@@ -439,11 +454,38 @@ describe('save', () => {
     const v5 = { ...JSON.parse(exportSave({ ...hired(1), tool: 4, refined: 12 })), version: 5 };
     delete v5.toolGrade;
     const state = importSave(JSON.stringify(v5));
-    assert.equal(state.version, 6);
+    assert.equal(state.version, 7);
     assert.equal(state.tool, 4);
     assert.equal(state.toolGrade, 0);
     assert.equal(state.refined, 12);
     assert.equal(state.workers.workers.length, 1);
+  });
+
+  it('converts a save of version 6: no nicotine patch, trips counted since the last break', () => {
+    const playing = { ...hired(2), toolGrade: 2 };
+    const crew = {
+      ...playing.workers,
+      workers: [
+        { phase: 'retour', elapsedMs: 100, trips: 37 },
+        { phase: 'clope', elapsedMs: 5_000, trips: 30 },
+      ],
+    };
+    const v6 = { ...JSON.parse(exportSave(playing)), version: 6, workers: crew };
+    delete v6.workers.patchLevel;
+    const state = importSave(JSON.stringify(v6));
+    assert.equal(state.version, 7);
+    assert.equal(state.toolGrade, 2);
+    assert.equal(state.workers.patchLevel, 0);
+    assert.deepEqual(state.workers.workers, [
+      { phase: 'retour', elapsedMs: 100, trips: 7 },
+      { phase: 'clope', elapsedMs: 5_000, trips: 30 },
+    ]);
+  });
+
+  it('round-trips the nicotine patch level', () => {
+    const patched = upgradeCrewPatch(upgradeCrewPatch({ ...hired(1), matter: 1e9 }));
+    assert.equal(patched.workers.patchLevel, 2);
+    assert.deepEqual(importSave(exportSave(patched)), patched);
   });
 
   it('round-trips refineries, buildings and refined matter', () => {
@@ -474,7 +516,7 @@ describe('save', () => {
   it('rejects broken saves with a readable message', () => {
     assert.throws(() => importSave('nope'), /pas du JSON/);
     assert.throws(() => importSave('[]'), /objet JSON/);
-    assert.throws(() => importSave('{"version":7}'), /Version de sauvegarde inconnue/);
+    assert.throws(() => importSave('{"version":8}'), /Version de sauvegarde inconnue/);
     const valid = JSON.parse(exportSave(newGame()));
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: -1 })), /mass/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, matter: 'beaucoup' })), /matter/);
@@ -484,8 +526,10 @@ describe('save', () => {
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 2e15 })), /incohérente/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: 0 })), /incohérente/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, workers: [] })), /workers/);
-    const crew = { workers: [{ phase: 'sieste', elapsedMs: 0, trips: 0 }], speedLevel: 0, toolLevel: 0 };
+    const crew = { ...newWorkers(), workers: [{ phase: 'sieste', elapsedMs: 0, trips: 0 }] };
     assert.throws(() => importSave(JSON.stringify({ ...valid, workers: crew })), /workers/);
+    const unpatched = { ...newWorkers(), patchLevel: -1 };
+    assert.throws(() => importSave(JSON.stringify({ ...valid, workers: unpatched })), /workers/);
     const castle = { refineries: 0, buildings: { castle: 1 } };
     assert.throws(() => importSave(JSON.stringify({ ...valid, buildings: castle })), /buildings/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, refined: -1 })), /refined/);

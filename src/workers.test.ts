@@ -6,10 +6,15 @@ import {
   LEG_MS,
   legMs,
   newWorkers,
+  PATCH_BASE_PRICE,
+  PATCH_TRIPS,
+  patchUpgradePrice,
   phaseProgress,
   speedUpgradePrice,
   tickWorkers,
   TRIPS_BEFORE_BREAK,
+  tripsBeforeBreak,
+  upgradePatch,
   upgradeSpeed,
   upgradeWorkerTool,
   WORKER_BASE_PRICE,
@@ -78,7 +83,7 @@ describe('trips', () => {
 });
 
 describe('cigarette break', () => {
-  it('takes a 20 s break after 10 trips, bringing nothing, then walks again', () => {
+  it('takes a 20 s break after 10 trips, bringing nothing, then walks again, counting from 0', () => {
     assert.equal(TRIPS_BEFORE_BREAK, 10);
     assert.equal(BREAK_MS, 20_000);
     let { state, grams } = tickMany(crew(1), TRIPS_BEFORE_BREAK, TRIP_MS);
@@ -91,10 +96,63 @@ describe('cigarette break', () => {
     assert.equal(smoking.state.workers[0]!.phase, 'clope');
 
     state = tickWorkers(smoking.state, 1, 1).state;
-    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: 10 });
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: 0 });
     assert.equal(workersOnBreak(state), 0);
     ({ state, grams } = tickMany(state, 1, TRIP_MS));
     assert.equal(grams, 1);
+  });
+});
+
+describe('nicotine patch', () => {
+  it('adds 5 trips before the break at each level: 10, 15, 20', () => {
+    assert.equal(PATCH_TRIPS, 5);
+    assert.equal(tripsBeforeBreak(0), 10);
+    assert.equal(tripsBeforeBreak(1), 15);
+    assert.equal(tripsBeforeBreak(2), 20);
+  });
+
+  it('makes the whole crew walk 15 trips before a break that still lasts 20 s', () => {
+    let state = bought(upgradePatch(crew(2), Infinity));
+    state = bought(hireWorker(state, Infinity));
+    let grams: number;
+    ({ state, grams } = tickMany(state, 14, TRIP_MS));
+    assert.equal(grams, 3 * 14);
+    assert.equal(workersOnBreak(state), 0);
+    ({ state, grams } = tickMany(state, 1, TRIP_MS));
+    assert.equal(grams, 3);
+    assert.equal(workersOnBreak(state), 3);
+    assert.deepEqual(state.workers[0], { phase: 'clope', elapsedMs: 0, trips: 15 });
+    state = tickWorkers(state, BREAK_MS - 1, 1).state;
+    assert.equal(workersOnBreak(state), 3);
+    state = tickWorkers(state, 1, 1).state;
+    assert.equal(workersOnBreak(state), 0);
+  });
+
+  it('counts the trips already made since the last break', () => {
+    let state = tickMany(crew(1), 8, TRIP_MS).state;
+    state = bought(upgradePatch(state, Infinity));
+    assert.equal(tickMany(state, 6, TRIP_MS).state.workers[0]!.phase, 'aller');
+    assert.equal(tickMany(state, 7, TRIP_MS).state.workers[0]!.phase, 'clope');
+  });
+
+  it('catches up a long absence with the longer cycle', () => {
+    const state = bought(upgradePatch(bought(upgradePatch(crew(1), Infinity)), Infinity));
+    const cycle = 20 * TRIP_MS + BREAK_MS;
+    const { grams } = tickWorkers(state, 1_000 * cycle, 1);
+    assert.equal(grams, 1_000 * 20);
+  });
+
+  it('costs matter, more at each level', () => {
+    assert.equal(patchUpgradePrice(0), PATCH_BASE_PRICE);
+    assert.ok(patchUpgradePrice(1) > patchUpgradePrice(0));
+    const result = upgradePatch(newWorkers(), PATCH_BASE_PRICE);
+    assert.ok(result.ok);
+    assert.equal(result.matter, 0);
+    assert.equal(result.state.patchLevel, 1);
+    assert.deepEqual(upgradePatch(newWorkers(), PATCH_BASE_PRICE - 1), {
+      ok: false,
+      reason: 'not-enough-matter',
+    });
   });
 });
 
@@ -122,7 +180,7 @@ describe('big ticks', () => {
     assert.equal(cycle, 70_000);
     const { state, grams } = tickWorkers(crew(1), 1_000 * cycle, 1);
     assert.equal(grams, 1_000 * TRIPS_BEFORE_BREAK);
-    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: grams });
+    assert.deepEqual(state.workers[0], { phase: 'aller', elapsedMs: 0, trips: 0 });
   });
 });
 
@@ -137,7 +195,12 @@ describe('hiring', () => {
     const result = hireWorker(newWorkers(), 150);
     assert.deepEqual(result, {
       ok: true,
-      state: { workers: [{ phase: 'aller', elapsedMs: 0, trips: 0 }], speedLevel: 0, toolLevel: 0 },
+      state: {
+        workers: [{ phase: 'aller', elapsedMs: 0, trips: 0 }],
+        speedLevel: 0,
+        patchLevel: 0,
+        toolLevel: 0,
+      },
       matter: 50,
     });
   });
