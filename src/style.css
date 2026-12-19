@@ -265,12 +265,145 @@ button:disabled {
   margin: 0;
 }
 
-/* The big hire button, under the workers' panel. */
+/* The workers' panel, a bit sci-fi (D9): thin lines, a glow, a console font. */
+.crew {
+  --glow: color-mix(in srgb, var(--accent) 45%, transparent);
+  position: relative;
+  padding: 1rem;
+  border: 1px solid var(--glow);
+  border-radius: 0.25rem;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--accent) 5%, transparent) 3px 4px
+    ),
+    color-mix(in srgb, var(--accent) 4%, var(--bg));
+  box-shadow:
+    0 0 1rem var(--glow),
+    inset 0 0 1.5rem color-mix(in srgb, var(--accent) 12%, transparent);
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.crew h2 {
+  font-size: 1rem;
+  font-weight: normal;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 0 0.5rem var(--glow);
+}
+
+.crew h2::before {
+  content: '// ';
+  opacity: 0.6;
+}
+
+.crew strong {
+  color: var(--accent);
+}
+
+.crew button {
+  border-width: 1px;
+  border-radius: 0.2rem;
+  box-shadow: 0 0 0.4rem var(--glow);
+}
+
+.crew button:disabled {
+  box-shadow: none;
+}
+
+/* The stick figure on the left, the upgrades on the right, the wires drawn over both. */
+.crew-rig {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem 2rem;
+  width: 100%;
+  margin: 0.5rem 0;
+}
+
+.crew-figure {
+  width: 100%;
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 3px var(--glow));
+}
+
+.crew-figure .cigarette {
+  stroke: var(--muted);
+  stroke-width: 2.5;
+}
+
+.crew-figure .ember {
+  fill: #ff7a2e;
+  stroke: none;
+}
+
+.crew-figure .spoon {
+  stroke: var(--muted);
+}
+
+.crew-figure .anchor {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.crew-upgrades {
+  display: grid;
+  gap: 0.75rem;
+  text-align: left;
+}
+
+.crew-upgrades button {
+  font-size: 0.8rem;
+}
+
+.crew-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 2px var(--accent));
+}
+
+.crew-wires circle {
+  fill: var(--accent);
+  stroke: none;
+}
+
+/* The big hire button, under the workers' panel: by far the biggest of the panel. */
 .hire {
   width: 100%;
-  padding: 0.9rem 1rem;
-  font-size: 1.2rem;
+  padding: 1.1rem 1rem;
+  font-size: 1.4rem;
   font-weight: bold;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 40rem) {
+  .hire {
+    font-size: 1.2rem;
+    letter-spacing: 0.05em;
+  }
+}
+
+.crew .hire {
+  border-width: 2px;
+  box-shadow:
+    0 0 1rem var(--glow),
+    inset 0 0 0.75rem var(--glow);
 }
 
 .actions {
