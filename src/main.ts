@@ -47,6 +47,7 @@ import {
   workersOnBreak,
 } from './workers.ts';
 import { startWorkersView } from './workers-view.ts';
+import { startCrewPanel } from './crew-panel.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -482,5 +483,6 @@ async function start(): Promise<void> {
   if (isComplete(state)) await showEndScreen();
 }
 
+startCrewPanel($('crew-rig'));
 startWorkersView(ui.workersLayer, () => ({ crew: state.workers, fraction: remainingFraction(state) }));
 void start();

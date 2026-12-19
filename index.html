@@ -63,10 +63,28 @@
             <span id="crew-trip">10 s</span> · pause clope de 20 s tous les
             <span id="crew-trips-per-break">10</span> trajets
           </p>
-          <div class="actions">
-            <button id="crew-speed" type="button" disabled>Marcher plus vite</button>
-            <button id="crew-patch" type="button" disabled>Patch de nicotine</button>
-            <button id="crew-tool-up" type="button" disabled>Meilleur outil</button>
+          <!-- The stick-figure worker (D9): a wire from the mouth (the cigarette) to the nicotine patch,
+               one from the hand to the group's tool, one from the leg to walking faster.
+               src/crew-panel.ts draws the wires and keeps them on the buttons. -->
+          <div id="crew-rig" class="crew-rig">
+            <svg class="crew-figure" viewBox="0 0 80 140" aria-hidden="true">
+              <circle cx="34" cy="22" r="12" />
+              <line x1="43" y1="27" x2="58" y2="25" class="cigarette" />
+              <circle cx="59" cy="25" r="1.8" class="ember" />
+              <line x1="34" y1="34" x2="34" y2="82" />
+              <polyline points="21,72 34,46 52,60" />
+              <line x1="52" y1="60" x2="62" y2="48" class="spoon" />
+              <polyline points="22,124 34,82 48,104 60,118" />
+              <circle data-anchor="mouth" cx="59" cy="25" r="2.5" class="anchor" />
+              <circle data-anchor="hand" cx="52" cy="60" r="2.5" class="anchor" />
+              <circle data-anchor="leg" cx="60" cy="118" r="2.5" class="anchor" />
+            </svg>
+            <div class="crew-upgrades">
+              <button id="crew-patch" data-wire="mouth" type="button" disabled>Patch de nicotine</button>
+              <button id="crew-tool-up" data-wire="hand" type="button" disabled>Meilleur outil</button>
+              <button id="crew-speed" data-wire="leg" type="button" disabled>Marcher plus vite</button>
+            </div>
+            <svg id="crew-wires" class="crew-wires" aria-hidden="true"></svg>
           </div>
           <button id="hire" class="hire" type="button" disabled>Embaucher</button>
           <p id="crew-note" class="note"></p>
