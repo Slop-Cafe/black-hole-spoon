@@ -11,77 +11,80 @@
   </head>
   <body>
     <main>
-      <header>
-        <h1>Black Hole Spoon</h1>
-        <p class="premise">
-          Un trou noir d’un quadrillion de grammes. Une cuillère à café. Au travail.
-        </p>
-        <p class="player">
-          <span id="player">Connexion…</span>
-          <button id="login" type="button" hidden>Se connecter avec Discord</button>
-        </p>
+      <header class="banner">
+        <div class="banner-title">
+          <h1>Black Hole Spoon</h1>
+          <p class="premise">
+            Un trou noir d’un quadrillion de grammes. Une cuillère à café. Au travail.
+          </p>
+          <p class="player">
+            <span id="player">Connexion…</span>
+            <button id="login" type="button" hidden>Se connecter avec Discord</button>
+          </p>
+        </div>
+        <div class="banner-stat banner-matter">
+          <span class="label">Matière</span>
+          <strong id="matter">0 g</strong>
+        </div>
+        <div class="banner-stat banner-mass">
+          <span class="label">Masse restante</span>
+          <strong id="mass">1,00 × 10¹⁵ g</strong>
+          <span id="timer" class="timer"></span>
+        </div>
       </header>
 
-      <section class="play" aria-label="La partie">
-        <div class="stage">
-          <button id="hole" class="hole" type="button" aria-label="Puiser dans le trou noir">
-            <canvas id="blackhole"></canvas>
-          </button>
-          <canvas id="workers-layer" class="workers-layer" aria-hidden="true"></canvas>
-        </div>
-        <dl class="counter">
-          <div><dt>Masse restante</dt><dd id="mass">1,00 × 10¹⁵ g</dd></div>
-          <div><dt>Matière</dt><dd id="matter">0 g</dd></div>
-        </dl>
-        <p id="timer" class="timer"></p>
-      </section>
+      <div class="layout">
+        <section class="play" aria-label="La partie">
+          <div class="stage">
+            <button id="hole" class="hole" type="button" aria-label="Puiser dans le trou noir">
+              <canvas id="blackhole"></canvas>
+            </button>
+            <canvas id="workers-layer" class="workers-layer" aria-hidden="true"></canvas>
+            <!-- The tool in hand, a round button over the hole: it buys the next material, then the next tool. -->
+            <button id="tool-button" class="tool-button" type="button">
+              <span class="tool-label">En main</span>
+              <strong id="tool">Cuillère à café en bois</strong>
+              <span><span id="tool-capacity">1 g</span> par clic</span>
+              <span id="tool-offer" class="tool-offer"></span>
+            </button>
+          </div>
+          <p id="shop-note" class="note"></p>
+        </section>
 
-      <section class="shop" aria-labelledby="shop-title">
-        <h2 id="shop-title">Outils</h2>
-        <p>
-          En main : <strong id="tool">Cuillère à café en bois</strong>,
-          <span id="tool-capacity">1 g</span> par clic.
-        </p>
-        <div class="actions">
-          <button id="upgrade-tool" type="button" disabled>Passer au matériau suivant</button>
-          <button id="buy-tool" type="button" disabled hidden>Acheter</button>
-        </div>
-        <p id="shop-note" class="note"></p>
-      </section>
+        <section class="panel crew" aria-labelledby="crew-title">
+          <h2 id="crew-title">Ouvriers</h2>
+          <p>
+            <strong id="crew-count">0</strong> / <span id="crew-housing">5</span> ouvriers
+            (<span id="crew-break">aucun</span> en pause clope)
+          </p>
+          <p>
+            Outil du groupe : <strong id="crew-tool">Cuillère à café</strong>,
+            <span id="crew-tool-capacity">1 g</span> par trajet · aller-retour en
+            <span id="crew-trip">10 s</span> · pause clope de 20 s tous les
+            <span id="crew-trips-per-break">10</span> trajets
+          </p>
+          <div class="actions">
+            <button id="crew-speed" type="button" disabled>Marcher plus vite</button>
+            <button id="crew-patch" type="button" disabled>Patch de nicotine</button>
+            <button id="crew-tool-up" type="button" disabled>Meilleur outil</button>
+          </div>
+          <button id="hire" class="hire" type="button" disabled>Embaucher</button>
+          <p id="crew-note" class="note"></p>
+        </section>
 
-      <section class="shop crew" aria-labelledby="crew-title">
-        <h2 id="crew-title">Ouvriers</h2>
-        <p>
-          <strong id="crew-count">0</strong> / <span id="crew-housing">5</span> ouvriers
-          (<span id="crew-break">aucun</span> en pause clope)
-        </p>
-        <p>
-          Outil du groupe : <strong id="crew-tool">Cuillère à café</strong>,
-          <span id="crew-tool-capacity">1 g</span> par trajet · aller-retour en
-          <span id="crew-trip">10 s</span> · pause clope de 20 s tous les
-          <span id="crew-trips-per-break">10</span> trajets
-        </p>
-        <div class="actions">
-          <button id="hire" type="button" disabled>Embaucher</button>
-          <button id="crew-speed" type="button" disabled>Marcher plus vite</button>
-          <button id="crew-patch" type="button" disabled>Patch de nicotine</button>
-          <button id="crew-tool-up" type="button" disabled>Meilleur outil</button>
-        </div>
-        <p id="crew-note" class="note"></p>
-      </section>
-
-      <section class="shop site" aria-labelledby="site-title">
-        <h2 id="site-title">Chantier</h2>
-        <p>
-          Matière raffinée : <strong id="refined">0 g</strong> ·
-          <span id="refineries">0</span> raffineur(s), chacun 1 g raffiné par seconde pour 1 kg de matière
-        </p>
-        <p>Logement : <strong id="housing">5</strong> ouvriers (la cabane de départ en loge 5)</p>
-        <div class="actions">
-          <button id="build-refinery" type="button" disabled>Construire un raffineur</button>
-        </div>
-        <div id="buildings" class="actions"></div>
-      </section>
+        <section class="panel site" aria-labelledby="site-title">
+          <h2 id="site-title">Chantier</h2>
+          <p>
+            <span id="refineries">0</span> raffineur(s), chacun 1 g raffiné par seconde pour 1 kg de matière
+          </p>
+          <div class="actions">
+            <button id="build-refinery" type="button" disabled>Construire un raffineur</button>
+          </div>
+          <p>Logement : <strong id="housing">5</strong> ouvriers (la cabane de départ en loge 5)</p>
+          <div id="buildings" class="actions"></div>
+          <p>Matière raffinée en stock : <strong id="refined">0 g</strong></p>
+        </section>
+      </div>
 
       <section id="end" class="end" hidden>
         <h2>Trou noir vidé !</h2>

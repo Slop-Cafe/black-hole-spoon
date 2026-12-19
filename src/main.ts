@@ -85,8 +85,8 @@ const ui = {
   matter: $('matter'),
   tool: $('tool'),
   toolCapacity: $('tool-capacity'),
-  upgradeTool: $<HTMLButtonElement>('upgrade-tool'),
-  buyTool: $<HTMLButtonElement>('buy-tool'),
+  toolButton: $<HTMLButtonElement>('tool-button'),
+  toolOffer: $('tool-offer'),
   shopNote: $('shop-note'),
   crewCount: $('crew-count'),
   crewHousing: $('crew-housing'),
@@ -205,21 +205,21 @@ function renderShop(): void {
   ui.toolCapacity.textContent = formatGrams(gramsPerClick(state));
 
   // Materials first: the next tool is only for sale once the tool in hand is in neutronium.
+  // The round tool button carries whichever offer comes next.
   const gradePrice = toolGradePrice(state);
   const nextGrade = GRADES[state.toolGrade + 1];
-  ui.upgradeTool.hidden = gradePrice === null || nextGrade === undefined;
-  if (gradePrice !== null && nextGrade !== undefined) {
-    const capacity = toolCapacity(state.tool, state.toolGrade + 1);
-    ui.upgradeTool.textContent = `Passer en ${nextGrade.name.toLowerCase()} (${formatGrams(capacity)} par clic) · ${formatGrams(gradePrice)}`;
-    ui.upgradeTool.disabled = done || state.matter < gradePrice;
-  }
-
   const next = nextTool(state.tool);
   const price = nextToolPrice(state);
-  ui.buyTool.hidden = gradePrice !== null || next === null || price === null;
-  if (next !== null && price !== null) {
-    ui.buyTool.textContent = `Acheter : ${toolName(state.tool + 1, 0)} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
-    ui.buyTool.disabled = done || state.matter < price;
+  if (gradePrice !== null && nextGrade !== undefined) {
+    const capacity = toolCapacity(state.tool, state.toolGrade + 1);
+    ui.toolOffer.textContent = `Passer en ${nextGrade.name.toLowerCase()} (${formatGrams(capacity)} par clic) · ${formatGrams(gradePrice)}`;
+    ui.toolButton.disabled = done || state.matter < gradePrice;
+  } else if (next !== null && price !== null) {
+    ui.toolOffer.textContent = `Acheter : ${toolName(state.tool + 1, 0)} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
+    ui.toolButton.disabled = done || state.matter < price;
+  } else {
+    ui.toolOffer.textContent = '';
+    ui.toolButton.disabled = true;
   }
   ui.shopNote.textContent =
     next === null && gradePrice === null
@@ -403,16 +403,9 @@ ui.hole.addEventListener('click', () => {
   if (isComplete(state)) void showEndScreen();
 });
 
-ui.upgradeTool.addEventListener('click', () => {
-  const result = upgradeTool(state);
-  state = result.state;
-  send(result.events);
-  save();
-  render();
-});
-
-ui.buyTool.addEventListener('click', () => {
-  const result = buyTool(state);
+ui.toolButton.addEventListener('click', () => {
+  // Same order as the offer shown on the button: the next material, then the next tool.
+  const result = toolGradePrice(state) !== null ? upgradeTool(state) : buyTool(state);
   state = result.state;
   send(result.events);
   save();
