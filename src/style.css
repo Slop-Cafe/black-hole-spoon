@@ -23,13 +23,99 @@ body {
 }
 
 main {
-  max-width: 40rem;
+  max-width: 76rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 1rem 1rem 3rem;
 }
 
-h1 {
-  margin-bottom: 0.25rem;
+/* Top banner (D9): title, premise and player on the left, matter in the middle, remaining mass
+   and timer on the right. */
+.banner {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.banner h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.banner p {
+  margin: 0.25rem 0 0;
+}
+
+.banner-stat {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.banner-stat .label {
+  color: var(--muted);
+}
+
+.banner-stat strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.banner-matter {
+  text-align: center;
+}
+
+.banner-mass {
+  text-align: right;
+}
+
+/* Workers on the left, the hole in the middle, the building site on the right. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem) minmax(0, 1fr);
+  grid-template-areas: 'crew play site';
+  align-items: start;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.play {
+  grid-area: play;
+}
+
+.crew {
+  grid-area: crew;
+}
+
+.site {
+  grid-area: site;
+}
+
+/* Phones and narrow windows: the banner wraps, the columns go under the hole. */
+@media (max-width: 60rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'play' 'crew' 'site';
+  }
+}
+
+@media (max-width: 40rem) {
+  .banner {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .banner-title {
+    grid-column: 1 / -1;
+  }
+
+  .banner-matter {
+    text-align: left;
+  }
+
+  .banner-stat strong {
+    font-size: 1.2rem;
+  }
 }
 
 .premise,
@@ -56,13 +142,80 @@ button:disabled {
   display: grid;
   justify-items: center;
   gap: 0.75rem;
-  margin: 2rem 0;
 }
 
+.play .note {
+  margin: 0;
+  text-align: center;
+}
+
+/* Room on the right for the round tool button, which sits over the hole's top-right edge. */
 .stage {
   position: relative;
-  width: 100%;
-  max-width: 24rem;
+  width: min(24rem, 100% - 2rem);
+  margin-right: 2rem;
+}
+
+/* The tool in hand: a round button over the hole, on its right. */
+.tool-button {
+  position: absolute;
+  top: -0.5rem;
+  right: -2.5rem;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  gap: 0.15rem;
+  width: 9.5rem;
+  aspect-ratio: 1;
+  padding: 1.1rem;
+  border-width: 3px;
+  border-radius: 50%;
+  background: var(--bg);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  overflow: hidden;
+}
+
+.tool-button strong {
+  font-size: 0.85rem;
+}
+
+.tool-label {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.65rem;
+}
+
+.tool-offer {
+  margin-top: 0.2rem;
+  color: var(--accent);
+}
+
+.tool-offer:empty {
+  display: none;
+}
+
+/* Disabled only means "not enough matter yet": the tool in hand stays readable. */
+.tool-button:disabled {
+  opacity: 1;
+}
+
+.tool-button:disabled .tool-offer {
+  opacity: 0.6;
+}
+
+@media (max-width: 40rem) {
+  .tool-button {
+    width: 7.5rem;
+    padding: 0.7rem;
+    font-size: 0.65rem;
+  }
+
+  .tool-button strong {
+    font-size: 0.75rem;
+  }
 }
 
 /* The workers walk over the hole, without catching its clicks. */
@@ -94,47 +247,30 @@ button:disabled {
   transform: scale(0.98);
 }
 
-.counter {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 2rem;
-  margin: 0;
-  text-align: center;
-}
-
-.counter dt {
-  color: var(--muted);
-}
-
-.counter dd {
-  margin: 0;
-  font-size: 1.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .timer {
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   min-height: 1.5em;
-  margin: 0;
 }
 
-.shop {
+.panel {
   display: grid;
   justify-items: center;
   gap: 0.5rem;
   text-align: center;
 }
 
-.shop h2,
-.shop p {
+.panel h2,
+.panel p {
   margin: 0;
 }
 
-.crew,
-.site {
-  margin-top: 2rem;
+/* The big hire button, under the workers' panel. */
+.hire {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  font-size: 1.2rem;
+  font-weight: bold;
 }
 
 .actions {
