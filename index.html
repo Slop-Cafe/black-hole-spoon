@@ -92,13 +92,20 @@
 
         <section class="panel site" aria-labelledby="site-title">
           <h2 id="site-title">Chantier</h2>
+          <!-- The site, drawn by src/site-view.ts: refineries on top, housing below, refined pile on the right. -->
+          <canvas id="site-scene" class="site-scene" aria-hidden="true"></canvas>
           <p>
-            <span id="refineries">0</span> raffineur(s), chacun 1 g raffiné par seconde pour 1 kg de matière
+            <span id="refineries">0</span> raffineur(s) <span id="refineries-state">allumés</span>, chacun 1 g
+            raffiné par seconde pour 1 kg de matière
           </p>
           <div class="actions">
-            <button id="build-refinery" type="button" disabled>Construire un raffineur</button>
+            <button id="build-refinery" type="button" disabled>Acheter un raffineur</button>
+            <button id="toggle-refineries" type="button" aria-pressed="true" disabled>Éteindre les raffineurs</button>
           </div>
-          <p>Logement : <strong id="housing">5</strong> ouvriers (la cabane de départ en loge 5)</p>
+          <p>
+            Logement : <strong id="housing-taken">0</strong> lits occupés sur <strong id="housing">5</strong>
+            (la cabane de départ en a 5)
+          </p>
           <div id="buildings" class="actions"></div>
           <p>Matière raffinée en stock : <strong id="refined">0 g</strong></p>
         </section>

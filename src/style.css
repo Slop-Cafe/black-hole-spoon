@@ -406,6 +406,19 @@ button:disabled {
     inset 0 0 0.75rem var(--glow);
 }
 
+/* The building site (D9), drawn on a canvas: refineries, housing and the pile of refined matter. */
+.site-scene {
+  display: block;
+  width: 100%;
+  height: 15rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--accent) 8%, var(--bg)),
+    color-mix(in srgb, var(--accent) 18%, var(--bg))
+  );
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
