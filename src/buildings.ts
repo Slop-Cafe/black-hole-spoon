@@ -45,10 +45,17 @@ export interface BuildingsState {
   refineries: number;
   /** Buildings built, by {@link Building.id}. Missing ids count as 0. */
   buildings: Record<string, number>;
+  /** One switch for every refinery (D9): off, they neither consume matter nor refine any. */
+  refineriesOn: boolean;
 }
 
 export function newBuildings(): BuildingsState {
-  return { refineries: 0, buildings: {} };
+  return { refineries: 0, buildings: {}, refineriesOn: true };
+}
+
+/** Flips the switch of every refinery: on becomes off, off becomes on. */
+export function toggleRefineries(state: BuildingsState): BuildingsState {
+  return { ...state, refineriesOn: !state.refineriesOn };
 }
 
 /** Price of the next refinery, in grams of matter. */
@@ -58,14 +65,15 @@ export function refineryPrice(state: BuildingsState): number {
 
 /**
  * Runs the refineries for `dtMs` with `matter` grams in stock. Production is continuous: one long
- * step gives the same result as many short ones. Never consumes more than the stock.
+ * step gives the same result as many short ones. Never consumes more than the stock, and nothing
+ * at all while the refineries are switched off.
  */
 export function tickRefineries(
   state: BuildingsState,
   dtMs: number,
   matter: number,
 ): { consumed: number; refined: number } {
-  if (dtMs <= 0 || matter <= 0) return { consumed: 0, refined: 0 };
+  if (!state.refineriesOn || dtMs <= 0 || matter <= 0) return { consumed: 0, refined: 0 };
   const refined = Math.min(
     (state.refineries * REFINED_G_PER_S * dtMs) / 1_000,
     matter / MATTER_PER_REFINED_G,

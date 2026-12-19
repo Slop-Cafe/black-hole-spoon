@@ -11,9 +11,19 @@ import {
   refineryPrice,
   STARTING_HOUSING,
   tickRefineries,
+  toggleRefineries,
 } from './buildings.ts';
 
 const withRefineries = (refineries: number): BuildingsState => ({ ...newBuildings(), refineries });
+
+describe('toggleRefineries', () => {
+  it('starts on, and flips off then back on', () => {
+    assert.equal(newBuildings().refineriesOn, true);
+    const off = toggleRefineries(withRefineries(2));
+    assert.deepEqual(off, { ...withRefineries(2), refineriesOn: false });
+    assert.deepEqual(toggleRefineries(off), withRefineries(2));
+  });
+});
 
 describe('tickRefineries', () => {
   it('refines 1 g per second per refinery, for 1 000 g of matter each', () => {
@@ -22,6 +32,12 @@ describe('tickRefineries', () => {
 
   it('produces nothing without refinery', () => {
     assert.deepEqual(tickRefineries(newBuildings(), 10_000, 1e9), { consumed: 0, refined: 0 });
+  });
+
+  it('produces nothing and consumes nothing while switched off', () => {
+    const off = toggleRefineries(withRefineries(3));
+    assert.equal(off.refineriesOn, false);
+    assert.deepEqual(tickRefineries(off, 10_000, 1e9), { consumed: 0, refined: 0 });
   });
 
   it('produces nothing without matter', () => {
