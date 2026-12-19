@@ -53,16 +53,15 @@
 
         <section class="panel crew" aria-labelledby="crew-title">
           <h2 id="crew-title">Ouvriers</h2>
-          <p>
-            <strong id="crew-count">0</strong> / <span id="crew-housing">5</span> ouvriers
-            (<span id="crew-break">aucun</span> en pause clope)
-          </p>
-          <p>
-            Outil du groupe : <strong id="crew-tool">Cuillère à café</strong>,
-            <span id="crew-tool-capacity">1 g</span> par trajet · aller-retour en
-            <span id="crew-trip">10 s</span> · pause clope de 20 s tous les
-            <span id="crew-trips-per-break">10</span> trajets
-          </p>
+          <!-- One label / value line per figure (D11): no running text in this panel. -->
+          <dl class="crew-stats">
+            <div><dt>Ouvriers / logements</dt><dd><strong id="crew-count">0</strong> / <span id="crew-housing">5</span></dd></div>
+            <div><dt>En pause clope</dt><dd id="crew-break">aucun</dd></div>
+            <div><dt>Outil du groupe</dt><dd><strong id="crew-tool">Cuillère à café</strong></dd></div>
+            <div><dt>Par trajet</dt><dd id="crew-tool-capacity">1 g</dd></div>
+            <div><dt>Aller-retour</dt><dd id="crew-trip">10 s</dd></div>
+            <div><dt>Trajets avant la pause</dt><dd id="crew-trips-per-break">10</dd></div>
+          </dl>
           <!-- The stick-figure worker (D9): a wire from the mouth (the cigarette) to the nicotine patch,
                one from the hand to the group's tool, one from the leg to walking faster.
                src/crew-panel.ts draws the wires and keeps them on the buttons. -->

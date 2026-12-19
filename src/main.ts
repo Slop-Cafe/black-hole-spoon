@@ -266,7 +266,7 @@ function renderCrew(): void {
     ui.crewToolUp.disabled = done || state.matter < toolPriceForCrew;
   }
   ui.crewNote.textContent = crewIsFull(state)
-    ? `Plus de place pour loger un ouvrier de plus : construis un bâtiment au chantier.`
+    ? `Logements pleins : construis un bâtiment au chantier.`
     : '';
 }
 

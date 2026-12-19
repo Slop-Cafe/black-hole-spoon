@@ -315,6 +315,34 @@ button:disabled {
   box-shadow: none;
 }
 
+/* The figures, one label / value line each (D11): label on the left, value aligned on the right. */
+.crew-stats {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  margin: 0;
+}
+
+.crew-stats div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.2rem;
+  border-bottom: 1px dashed color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.crew-stats dt {
+  color: var(--muted);
+  text-align: left;
+}
+
+.crew-stats dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The stick figure on the left, the upgrades on the right, the wires drawn over both. */
 .crew-rig {
   position: relative;
