@@ -21,6 +21,7 @@ import {
   housingCapacity,
   newBuildings,
   tickRefineries,
+  toggleRefineries as toggleCatalogRefineries,
 } from './buildings.ts';
 import {
   buyNextToolAfterGrades,
@@ -57,7 +58,7 @@ export const MILESTONES: readonly { name: string; grams: number }[] = [
 ];
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -309,6 +310,15 @@ export function buildRefinery(state: GameState): GameState {
   return result.ok ? { ...state, buildings: result.state, matter: result.left } : state;
 }
 
+/**
+ * Switches every refinery off, or back on (D9). Off, they keep their stock untouched: no matter
+ * consumed, no refined matter made. Nothing happens once the run is complete.
+ */
+export function toggleRefineries(state: GameState): GameState {
+  if (isComplete(state)) return state;
+  return { ...state, buildings: toggleCatalogRefineries(state.buildings) };
+}
+
 /** Builds the building `id` with refined matter. Nothing happens without enough refined matter. */
 export function buildBuilding(state: GameState, id: string): GameState {
   if (isComplete(state)) return state;
@@ -361,8 +371,11 @@ function readWorkers(raw: unknown, version: number): WorkersState {
   return { workers, speedLevel: count(crew.speedLevel), patchLevel, toolLevel };
 }
 
-/** Reads the refineries and buildings of a save, throwing a message for the player if they are broken. */
-function readBuildings(raw: unknown): BuildingsState {
+/**
+ * Reads the refineries and buildings of a save, throwing a message for the player if they are
+ * broken. Before version 8, there was no switch: the refineries come back on.
+ */
+function readBuildings(raw: unknown, version: number): BuildingsState {
   const invalid = (): never => {
     throw new Error('Champ « buildings » invalide.');
   };
@@ -377,7 +390,9 @@ function readBuildings(raw: unknown): BuildingsState {
     if (!BUILDINGS.some((building) => building.id === id)) invalid();
     buildings[id] = count(value);
   }
-  return { refineries: count(built.refineries), buildings };
+  const refineriesOn = version < 8 ? true : built.refineriesOn;
+  if (typeof refineriesOn !== 'boolean') return invalid();
+  return { refineries: count(built.refineries), buildings, refineriesOn };
 }
 
 /**
@@ -404,7 +419,8 @@ export function importSave(text: string): GameState {
   }
   // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no
   // workers, version 4 no refinery nor building, version 5 no material: its tool comes in wood.
-  // Version 6 had no nicotine patch: its crew gets none.
+  // Version 6 had no nicotine patch: its crew gets none. Version 7 had no refinery switch: its
+  // refineries come back on.
   const version = save.version;
   if (
     version !== SAVE_VERSION &&
@@ -412,7 +428,8 @@ export function importSave(text: string): GameState {
     version !== 3 &&
     version !== 4 &&
     version !== 5 &&
-    version !== 6
+    version !== 6 &&
+    version !== 7
   ) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
@@ -441,9 +458,9 @@ export function importSave(text: string): GameState {
     mass: amount('mass'),
     matter: amount('matter'),
     tool: version === 2 ? 0 : count('tool'),
-    toolGrade: version === 6 || version === SAVE_VERSION ? count('toolGrade') : 0,
+    toolGrade: version >= 6 ? count('toolGrade') : 0,
     workers: version === 2 || version === 3 ? newWorkers() : readWorkers(save.workers, version),
-    buildings: version === 2 || version === 3 || version === 4 ? newBuildings() : readBuildings(save.buildings),
+    buildings: version === 2 || version === 3 || version === 4 ? newBuildings() : readBuildings(save.buildings, version),
     refined: version === 2 || version === 3 || version === 4 ? 0 : amount('refined'),
     tickedAt: null,
     startedAt: optional('startedAt'),
