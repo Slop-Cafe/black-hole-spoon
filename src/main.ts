@@ -31,6 +31,7 @@ import {
   runDurationS,
   START_MASS,
   tick,
+  toggleRefineries,
   toolGradePrice,
   upgradeCrewPatch,
   upgradeCrewSpeed,
@@ -48,6 +49,7 @@ import {
 } from './workers.ts';
 import { startWorkersView } from './workers-view.ts';
 import { startCrewPanel } from './crew-panel.ts';
+import { startSiteView } from './site-view.ts';
 
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
@@ -103,8 +105,12 @@ const ui = {
   crewNote: $('crew-note'),
   refined: $('refined'),
   refineries: $('refineries'),
+  refineriesState: $('refineries-state'),
   housing: $('housing'),
+  housingTaken: $('housing-taken'),
   buildRefinery: $<HTMLButtonElement>('build-refinery'),
+  toggleRefineries: $<HTMLButtonElement>('toggle-refineries'),
+  siteScene: $<HTMLCanvasElement>('site-scene'),
   buildings: $('buildings'),
   timer: $('timer'),
   end: $('end'),
@@ -281,10 +287,15 @@ function renderSite(): void {
   const built = state.buildings;
   ui.refined.textContent = formatGrams(state.refined);
   ui.refineries.textContent = String(built.refineries);
+  ui.refineriesState.textContent = built.refineriesOn ? 'allumés' : 'éteints';
   ui.housing.textContent = String(housing(state));
+  ui.housingTaken.textContent = String(Math.min(state.workers.workers.length, housing(state)));
   const price = refineryPrice(built);
-  ui.buildRefinery.textContent = `Construire un raffineur · ${formatGrams(price)}`;
+  ui.buildRefinery.textContent = `Acheter un raffineur · ${formatGrams(price)}`;
   ui.buildRefinery.disabled = done || state.matter < price;
+  ui.toggleRefineries.textContent = built.refineriesOn ? 'Éteindre les raffineurs' : 'Allumer les raffineurs';
+  ui.toggleRefineries.setAttribute('aria-pressed', String(built.refineriesOn));
+  ui.toggleRefineries.disabled = done || built.refineries === 0;
   for (const { building, button } of buildingButtons) {
     const count = built.buildings[building.id] ?? 0;
     button.textContent = `${building.name} (+${building.housing} lits${count > 0 ? `, ×${count}` : ''}) · ${formatGrams(building.priceRefinedG)} raffinés`;
@@ -432,6 +443,12 @@ ui.buildRefinery.addEventListener('click', () => {
   render();
 });
 
+ui.toggleRefineries.addEventListener('click', () => {
+  state = toggleRefineries(state);
+  save();
+  render();
+});
+
 ui.restart.addEventListener('click', () => {
   state = restart(state);
   save();
@@ -485,4 +502,11 @@ async function start(): Promise<void> {
 
 startCrewPanel($('crew-rig'));
 startWorkersView(ui.workersLayer, () => ({ crew: state.workers, fraction: remainingFraction(state) }));
+startSiteView(ui.siteScene, () => ({
+  refineries: state.buildings.refineries,
+  refineriesOn: state.buildings.refineriesOn,
+  buildings: state.buildings.buildings,
+  workers: state.workers.workers.length,
+  refined: state.refined,
+}));
 void start();
