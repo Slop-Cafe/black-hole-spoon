@@ -88,9 +88,15 @@ const ui = {
   mass: $('mass'),
   matter: $('matter'),
   tool: $('tool'),
+  toolGrade: $('tool-grade'),
   toolCapacity: $('tool-capacity'),
   toolButton: $<HTMLButtonElement>('tool-button'),
   toolOffer: $('tool-offer'),
+  toolArrow: $('tool-arrow'),
+  nextTool: $('next-tool'),
+  nextToolCapacity: $('next-tool-capacity'),
+  nextToolPrice: $('next-tool-price'),
+  nextToolButton: $<HTMLButtonElement>('next-tool-button'),
   shopNote: $('shop-note'),
   crewCount: $('crew-count'),
   crewHousing: $('crew-housing'),
@@ -202,39 +208,38 @@ function render(): void {
   }
 }
 
-/** « Louche en diamant ». */
-function toolName(tool: number, grade: number): string {
-  return `${TOOLS[tool]?.name ?? ''} en ${(GRADES[grade]?.name ?? '').toLowerCase()}`;
-}
-
 function renderShop(): void {
   const done = isComplete(state);
-  ui.tool.textContent = toolName(state.tool, state.toolGrade);
+  ui.tool.textContent = TOOLS[state.tool]?.name ?? '';
+  ui.toolGrade.textContent = (GRADES[state.toolGrade]?.name ?? '').toLowerCase();
   ui.toolCapacity.textContent = formatGrams(gramsPerClick(state));
 
-  // Materials first: the next tool is only for sale once the tool in hand is in neutronium.
-  // The round tool button carries whichever offer comes next.
+  // The tool in hand buys its next material, up to neutronium.
   const gradePrice = toolGradePrice(state);
   const nextGrade = GRADES[state.toolGrade + 1];
-  const next = nextTool(state.tool);
-  const price = nextToolPrice(state);
   if (gradePrice !== null && nextGrade !== undefined) {
     const capacity = toolCapacity(state.tool, state.toolGrade + 1);
     ui.toolOffer.textContent = `Passer en ${nextGrade.name.toLowerCase()} (${formatGrams(capacity)} par clic) · ${formatGrams(gradePrice)}`;
     ui.toolButton.disabled = done || state.matter < gradePrice;
-  } else if (next !== null && price !== null) {
-    ui.toolOffer.textContent = `Acheter : ${toolName(state.tool + 1, 0)} (${formatGrams(next.capacityG)} par clic) · ${formatGrams(price)}`;
-    ui.toolButton.disabled = done || state.matter < price;
   } else {
-    ui.toolOffer.textContent = '';
+    ui.toolOffer.textContent = `Déjà en ${(GRADES[state.toolGrade]?.name ?? '').toLowerCase()} : matériau maximum`;
     ui.toolButton.disabled = true;
   }
+
+  // The next tool, in wood: greyed out until the tool in hand is in neutronium. Gone at the last tier.
+  const next = nextTool(state.tool);
+  const price = nextToolPrice(state);
+  const last = next === null || price === null;
+  ui.toolArrow.hidden = last;
+  ui.nextToolButton.hidden = last;
+  if (!last) {
+    ui.nextTool.textContent = next.name;
+    ui.nextToolCapacity.textContent = formatGrams(toolCapacity(state.tool + 1, 0));
+    ui.nextToolPrice.textContent = formatGrams(price);
+    ui.nextToolButton.disabled = done || gradePrice !== null || state.matter < price;
+  }
   ui.shopNote.textContent =
-    next === null && gradePrice === null
-      ? 'Rien de plus gros à vendre : c’est le meilleur outil, dans le meilleur matériau.'
-      : gradePrice !== null && next !== null
-        ? `L’outil suivant se vend quand celui-ci est en ${(GRADES[GRADES.length - 1]?.name ?? '').toLowerCase()}.`
-        : '';
+    last && gradePrice === null ? 'Rien de plus gros à vendre : c’est le meilleur outil, dans le meilleur matériau.' : '';
 }
 
 function renderCrew(): void {
@@ -416,14 +421,18 @@ ui.hole.addEventListener('click', () => {
   if (isComplete(state)) void showEndScreen();
 });
 
-ui.toolButton.addEventListener('click', () => {
-  // Same order as the offer shown on the button: the next material, then the next tool.
-  const result = toolGradePrice(state) !== null ? upgradeTool(state) : buyTool(state);
-  state = result.state;
-  send(result.events);
-  save();
-  render();
-});
+for (const [button, buy] of [
+  [ui.toolButton, upgradeTool],
+  [ui.nextToolButton, buyTool],
+] as const) {
+  button.addEventListener('click', () => {
+    const result = buy(state);
+    state = result.state;
+    send(result.events);
+    save();
+    render();
+  });
+}
 
 for (const [button, buy] of [
   [ui.hire, hireWorker],
