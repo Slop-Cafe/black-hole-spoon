@@ -7,6 +7,7 @@
 import './style.css';
 import { drawBlackHole } from './blackhole.ts';
 import { BUILDINGS, refineryPrice } from './buildings.ts';
+import { renderEndChart } from './end-chart.ts';
 import { formatGrams } from './format.ts';
 import {
   buildBuilding,
@@ -125,6 +126,7 @@ const ui = {
   timer: $('timer'),
   end: $<HTMLDialogElement>('end'),
   result: $('result'),
+  endCharts: $('end-charts'),
   restart: $<HTMLButtonElement>('restart'),
   leaderboardTitle: $('leaderboard-title'),
   leaderboard: $('leaderboard'),
@@ -344,17 +346,26 @@ setInterval(() => {
 }, 100);
 
 // ---------------------------------------------------------------------------
-// End screen: leaderboard and credits
+// End screen: curves of the run, leaderboard and credits
 // ---------------------------------------------------------------------------
 
-/** Opens the end credits modal over the game, then fills in the leaderboard and the credits. */
+/**
+ * Opens the end credits modal over the game, draws the curves of the run, then fills in the
+ * leaderboard and the credits.
+ */
 async function showEndScreen(): Promise<void> {
   if (!ui.end.open) ui.end.showModal();
+  showEndCharts();
   try {
     // The game_completed event must reach the backend before reading the leaderboard.
     await window.Slop?.flush();
   } catch {}
   await Promise.all([showLeaderboard(), showCredits()]);
+}
+
+/** The curves of the run (D12), from the history in the save: no server needed. */
+function showEndCharts(): void {
+  renderEndChart(ui.endCharts, state.history, ui.endCharts.clientWidth);
 }
 
 async function showLeaderboard(): Promise<void> {
@@ -479,7 +490,10 @@ ui.restart.addEventListener('click', () => {
   render();
 });
 
-window.addEventListener('resize', () => drawBlackHole(ui.canvas, remainingFraction(state)));
+window.addEventListener('resize', () => {
+  drawBlackHole(ui.canvas, remainingFraction(state));
+  if (ui.end.open) showEndCharts();
+});
 ui.login.addEventListener('click', () => window.Slop?.login());
 ui.exportButton.addEventListener('click', downloadSave);
 ui.importInput.addEventListener('change', () => {

@@ -491,16 +491,114 @@ button:disabled {
   text-align: left;
 }
 
-/* Reserved for the run's curves (another issue). */
+/* The run's curves (D12): two log-scale curves and the purchases, in SVG. */
 .end-charts {
-  display: grid;
-  place-items: center;
-  min-height: 8rem;
+  --mass: var(--accent);
+  --rate: #d9822b;
+  --worker: #2f9e6e;
+  --refinery: #c2417a;
   margin: 1rem 0;
+}
+
+.end-charts.empty {
   padding: 1rem;
   border: 2px dashed var(--muted);
   border-radius: 0.5rem;
   color: var(--muted);
+}
+
+.end-charts svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.end-chart-title {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--fg);
+}
+
+.end-chart-label {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+.end-chart-y {
+  text-anchor: end;
+  dominant-baseline: middle;
+}
+
+.end-chart-x {
+  text-anchor: middle;
+}
+
+.end-chart-frame {
+  fill: none;
+  stroke: var(--muted);
+  stroke-opacity: 0.6;
+}
+
+.end-chart-grid {
+  stroke: var(--muted);
+  stroke-opacity: 0.2;
+}
+
+.end-chart-curve {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.end-chart-curve.end-chart-mass {
+  stroke: var(--mass);
+}
+
+.end-chart-curve.end-chart-rate {
+  stroke: var(--rate);
+}
+
+.end-chart-dot.end-chart-mass {
+  fill: var(--mass);
+}
+
+.end-chart-dot.end-chart-rate {
+  fill: var(--rate);
+}
+
+.end-chart-guide {
+  stroke-opacity: 0.25;
+}
+
+.end-chart-guide.end-chart-worker {
+  stroke: var(--worker);
+}
+
+.end-chart-guide.end-chart-refinery {
+  stroke: var(--refinery);
+}
+
+.end-chart-mark.end-chart-worker {
+  fill: var(--worker);
+}
+
+.end-chart-mark.end-chart-refinery {
+  fill: var(--refinery);
+}
+
+.end-chart-legend {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.end-chart-legend .worker {
+  color: var(--worker);
+}
+
+.end-chart-legend .refinery {
+  color: var(--refinery);
 }
 
 .credits {
