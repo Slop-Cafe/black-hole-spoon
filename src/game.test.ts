@@ -14,7 +14,9 @@ import {
   housing,
   importSave,
   isComplete,
+  MILESTONES,
   newGame,
+  newHistory,
   nextToolPrice,
   remainingFraction,
   restart,
@@ -533,6 +535,63 @@ describe('restart', () => {
     assert.equal(third.startedAt, null);
     assert.equal(third.bestDurationS, 0.99);
   });
+
+  it('empties the history of the run', () => {
+    const first = hireWorker({ ...clickMany(newGame(100), 100).state, matter: 1e6 }).state;
+    assert.notDeepEqual(first.history, newHistory());
+    assert.deepEqual(restart(first).history, newHistory());
+  });
+});
+
+describe('history', () => {
+  it('starts empty', () => {
+    assert.deepEqual(newGame().history, newHistory());
+  });
+
+  it('marks the start of the run, each power of 10 removed and the empty hole', () => {
+    // 100 clicks of 1 g, one every 100 ms from 1 s: 10 g at 1.9 s, empty at 10.9 s.
+    const { state } = clickMany(newGame(100), 100);
+    assert.deepEqual(state.history.points, [
+      { elapsedS: 0, mass: 100, removedPerS: 0 },
+      { elapsedS: 0.9, mass: 90, removedPerS: 10 / 0.9 },
+      { elapsedS: 9.9, mass: 0, removedPerS: 100 / 9.9 },
+    ]);
+  });
+
+  it('adds a point every 5 minutes, and stays small: not one per tick', () => {
+    const start = tick(hired(2), 0).state;
+    const { state, events } = tickMany(start, 100, 10 * 60_000 + 50_000);
+    const elapsed = state.history.points.map((point) => point.elapsedS);
+    assert.ok(elapsed.includes(300));
+    assert.ok(elapsed.includes(600));
+    const milestones = events.filter((event) => event.type === 'milestone').length;
+    assert.ok(milestones > 0);
+    assert.equal(state.history.points.length, milestones + 2);
+    assert.ok(state.history.points.length <= MILESTONES.length + 2);
+    assert.deepEqual(elapsed, [...elapsed].sort((a, b) => a - b));
+    const at300 = state.history.points.find((point) => point.elapsedS === 300);
+    const report = events.find((event) => event.type === 'x.progress');
+    assert.ok(at300 && report?.type === 'x.progress');
+    assert.equal(at300.mass, report.payload.mass_g);
+    assert.equal(at300.removedPerS, report.payload.removed_per_s);
+  });
+
+  it('lists the workers hired and the refineries bought, at the time of the last tick', () => {
+    let state = { ...click(newGame(), 1_000).state, matter: 1e9 };
+    state = tick(tick(state, 1_000).state, 4_000).state;
+    state = hireWorker(state).state;
+    state = buildRefinery(state).state;
+    state = upgradeCrewSpeed(state).state;
+    state = hireWorker({ ...state, tickedAt: 7_500 }).state;
+    assert.deepEqual(state.history.purchases, [
+      { elapsedS: 3, item: 'worker' },
+      { elapsedS: 3, item: 'refinery' },
+      { elapsedS: 6.5, item: 'worker' },
+    ]);
+    const broke = { ...state, matter: 0 };
+    assert.deepEqual(hireWorker(broke).state.history, broke.history);
+    assert.deepEqual(buildRefinery(broke).state.history, broke.history);
+  });
 });
 
 describe('save', () => {
@@ -572,6 +631,7 @@ describe('save', () => {
       completedAt: null,
       runs: 1,
       bestDurationS: 12.5,
+      history: newHistory(),
     });
   });
 
@@ -642,6 +702,22 @@ describe('save', () => {
     assert.equal(state.buildings.refineriesOn, true);
   });
 
+  it('converts a save of version 8: its run starts with an empty history', () => {
+    const v8 = { ...JSON.parse(exportSave(clickMany(newGame(), 42).state)), version: 8 };
+    delete v8.history;
+    const state = importSave(JSON.stringify(v8));
+    assert.equal(state.version, SAVE_VERSION);
+    assert.equal(state.matter, 42);
+    assert.deepEqual(state.history, newHistory());
+  });
+
+  it('round-trips the history of the run', () => {
+    const playing = hireWorker({ ...clickMany(newGame(100), 50).state, matter: 1e6 }).state;
+    assert.equal(playing.history.points.length, 2);
+    assert.equal(playing.history.purchases.length, 1);
+    assert.deepEqual(importSave(exportSave(playing)), playing);
+  });
+
   it('round-trips refineries switched off', () => {
     const off = toggleRefineries(buildRefinery({ ...newGame(), matter: 2e6 }).state);
     assert.equal(off.buildings.refineriesOn, false);
@@ -682,7 +758,7 @@ describe('save', () => {
   it('rejects broken saves with a readable message', () => {
     assert.throws(() => importSave('nope'), /pas du JSON/);
     assert.throws(() => importSave('[]'), /objet JSON/);
-    assert.throws(() => importSave('{"version":9}'), /Version de sauvegarde inconnue/);
+    assert.throws(() => importSave('{"version":10}'), /Version de sauvegarde inconnue/);
     const valid = JSON.parse(exportSave(newGame()));
     assert.throws(() => importSave(JSON.stringify({ ...valid, mass: -1 })), /mass/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, matter: 'beaucoup' })), /matter/);
@@ -701,5 +777,10 @@ describe('save', () => {
     const unswitched = { refineries: 0, buildings: {}, refineriesOn: 'oui' };
     assert.throws(() => importSave(JSON.stringify({ ...valid, buildings: unswitched })), /buildings/);
     assert.throws(() => importSave(JSON.stringify({ ...valid, refined: -1 })), /refined/);
+    assert.throws(() => importSave(JSON.stringify({ ...valid, history: [] })), /history/);
+    const negative = { points: [{ elapsedS: -1, mass: 0, removedPerS: 0 }], purchases: [] };
+    assert.throws(() => importSave(JSON.stringify({ ...valid, history: negative })), /history/);
+    const castleBought = { points: [], purchases: [{ elapsedS: 1, item: 'castle' }] };
+    assert.throws(() => importSave(JSON.stringify({ ...valid, history: castleBought })), /history/);
   });
 });

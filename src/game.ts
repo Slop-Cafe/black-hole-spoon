@@ -70,7 +70,39 @@ export const MILESTONES: readonly { name: string; grams: number }[] = Array.from
 export const PROGRESS_INTERVAL_MS = 5 * 60_000;
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
+
+/**
+ * A point of the curve of the run (D12): time since the start of the run, mass left in the hole,
+ * and matter removed per second since the start (as in the `x.progress` report).
+ */
+export interface HistoryPoint {
+  elapsedS: number;
+  mass: number;
+  removedPerS: number;
+}
+
+/** A purchase marked on the curve of the run (D12): a worker hired or a refinery built. */
+export interface HistoryPurchase {
+  elapsedS: number;
+  item: 'worker' | 'refinery';
+}
+
+/**
+ * History of the current run, kept in the save so the end credits can draw its curve without the
+ * server (D12). A point at the start of the run, every {@link PROGRESS_INTERVAL_MS}, at each power
+ * of 10 removed ({@link MILESTONES}), and when the hole is emptied: a few dozen points, not one per
+ * tick.
+ */
+export interface GameHistory {
+  points: HistoryPoint[];
+  purchases: HistoryPurchase[];
+}
+
+/** An empty history, for a new run. */
+export function newHistory(): GameHistory {
+  return { points: [], purchases: [] };
+}
 
 /** Everything the game remembers, saved in localStorage and exported as JSON. */
 export interface GameState {
@@ -104,6 +136,8 @@ export interface GameState {
   runs: number;
   /** Fastest run, in seconds, null before the first completed run. */
   bestDurationS: number | null;
+  /** Curve and purchases of the current run, for the end credits. */
+  history: GameHistory;
 }
 
 /**
@@ -166,6 +200,7 @@ export function newGame(startMass = START_MASS): GameState {
     completedAt: null,
     runs: 0,
     bestDurationS: null,
+    history: newHistory(),
   };
 }
 
@@ -211,23 +246,35 @@ export function runDurationS(state: GameState, now: number): number {
  */
 function take(state: GameState, grams: number, now: number): GameStep {
   const taken = Math.min(grams, state.mass);
+  const startedAt = state.startedAt ?? now;
   const next: GameState = {
     ...state,
     mass: state.mass - taken,
     matter: state.matter + taken,
-    startedAt: state.startedAt ?? now,
+    startedAt,
+    // The start of the curve: the full hole, before the first spoonful.
+    history:
+      state.startedAt === null
+        ? withPoint(state.history, historyPoint({ ...state, startedAt }, now))
+        : state.history,
   };
   const events: GameEvent[] = [];
 
   const removedBefore = state.startMass - state.mass;
   const removedAfter = next.startMass - next.mass;
+  let crossed = false;
   for (const milestone of MILESTONES) {
     if (removedBefore < milestone.grams && removedAfter >= milestone.grams) {
       events.push({ type: 'milestone', payload: { name: milestone.name, value: milestone.grams } });
+      crossed = true;
     }
   }
-  if (next.mass <= 0) {
-    next.mass = 0;
+  if (next.mass <= 0) next.mass = 0;
+  // One point per power of 10 crossed, and the last one when the hole is empty.
+  if (crossed || next.mass === 0) {
+    next.history = withPoint(next.history, historyPoint(next, now));
+  }
+  if (next.mass === 0) {
     next.completedAt = now;
     const duration = runDurationS(next, now);
     next.runs = state.runs + 1;
@@ -272,6 +319,7 @@ export function tick(state: GameState, now: number): GameStep {
       events.push(...step.events);
       if (isComplete(current)) return { state: current, events };
       events.push(progress(current, at));
+      current = { ...current, history: withPoint(current.history, historyPoint(current, at)) };
     }
   }
   const step = advance(current, now);
@@ -288,9 +336,40 @@ function progress(state: GameState, now: number): GameEvent {
       elapsed_s: elapsedS,
       mass_g: state.mass,
       removed_g: removed,
-      removed_per_s: elapsedS > 0 ? removed / elapsedS : 0,
+      removed_per_s: removedPerS(removed, elapsedS),
     },
   };
+}
+
+/** Matter removed per second since the start of the run, 0 at the start. */
+function removedPerS(removed: number, elapsedS: number): number {
+  return elapsedS > 0 ? removed / elapsedS : 0;
+}
+
+/** The point of the curve of the run at `now`, with the same numbers as {@link progress}. */
+function historyPoint(state: GameState, now: number): HistoryPoint {
+  const elapsedS = Math.max(0, now - (state.startedAt ?? now)) / 1000;
+  return {
+    elapsedS,
+    mass: state.mass,
+    removedPerS: removedPerS(state.startMass - state.mass, elapsedS),
+  };
+}
+
+/** The history with one more point. */
+function withPoint(history: GameHistory, point: HistoryPoint): GameHistory {
+  return { ...history, points: [...history.points, point] };
+}
+
+/**
+ * The history with one more purchase. Buttons pass no clock: the purchase is dated at the last
+ * {@link tick} (the game ticks every 100 ms), or at the start of the run before the first one.
+ */
+function withPurchase(state: GameState, item: HistoryPurchase['item']): GameHistory {
+  const { startedAt } = state;
+  const at = state.tickedAt ?? startedAt;
+  const elapsedS = startedAt === null || at === null ? 0 : Math.max(0, at - startedAt) / 1000;
+  return { ...state.history, purchases: [...state.history.purchases, { elapsedS, item }] };
 }
 
 /** One step of {@link tick}, from the last tick to `now`, without progress report. */
@@ -384,7 +463,8 @@ export function hireWorker(state: GameState): GameStep {
   const step = payCrew(state, 'worker', hireCrewWorker);
   if (step.state === state) return step;
   const workers = step.state.workers.workers.length;
-  return { state: step.state, events: [{ type: 'x.worker_hired', payload: { workers } }, ...step.events] };
+  const hired = { ...step.state, history: withPurchase(step.state, 'worker') };
+  return { state: hired, events: [{ type: 'x.worker_hired', payload: { workers } }, ...step.events] };
 }
 
 /** Makes the whole crew, present and future, walk faster. */
@@ -413,7 +493,12 @@ export function buildRefinery(state: GameState): GameStep {
   const result = buildCatalogRefinery(state.buildings, state.matter);
   if (!result.ok) return { state, events: [] };
   return {
-    state: { ...state, buildings: result.state, matter: result.left },
+    state: {
+      ...state,
+      buildings: result.state,
+      matter: result.left,
+      history: withPurchase(state, 'refinery'),
+    },
     events: [
       { type: 'x.refinery_built', payload: { refineries: result.state.refineries } },
       spent(state.matter - result.left, 'refinery'),
@@ -444,7 +529,10 @@ export function buildBuilding(state: GameState, id: string): GameStep {
   };
 }
 
-/** Starts a new run from the same starting mass, with a teaspoon again. Keeps the completed runs and the best time. */
+/**
+ * Starts a new run from the same starting mass, with a teaspoon again and an empty history. Keeps
+ * the completed runs and the best time.
+ */
 export function restart(state: GameState): GameState {
   return { ...newGame(state.startMass), runs: state.runs, bestDurationS: state.bestDurationS };
 }
@@ -513,6 +601,38 @@ function readBuildings(raw: unknown, version: number): BuildingsState {
   return { refineries: count(built.refineries), buildings, refineriesOn };
 }
 
+const PURCHASES: readonly HistoryPurchase['item'][] = ['worker', 'refinery'];
+
+/** Reads the history of a save, throwing a message for the player if it is broken. */
+function readHistory(raw: unknown): GameHistory {
+  const invalid = (): never => {
+    throw new Error('Champ « history » invalide.');
+  };
+  const amount = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : invalid();
+  const record = (value: unknown): Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : invalid();
+  const history = record(raw);
+  if (!Array.isArray(history.points) || !Array.isArray(history.purchases)) return invalid();
+  return {
+    points: history.points.map((item: unknown): HistoryPoint => {
+      const point = record(item);
+      return {
+        elapsedS: amount(point.elapsedS),
+        mass: amount(point.mass),
+        removedPerS: amount(point.removedPerS),
+      };
+    }),
+    purchases: history.purchases.map((item: unknown): HistoryPurchase => {
+      const purchase = record(item);
+      const kind = PURCHASES.find((candidate) => candidate === purchase.item) ?? invalid();
+      return { elapsedS: amount(purchase.elapsedS), item: kind };
+    }),
+  };
+}
+
 /**
  * Reads a save exported by {@link exportSave}. Throws an `Error` with a message for the player if
  * the text is not a valid save. When the format changes, convert older versions here: builds change
@@ -538,7 +658,7 @@ export function importSave(text: string): GameState {
   // Version 2 had no tool catalog: every click took 1 g, with the teaspoon. Version 3 had no
   // workers, version 4 no refinery nor building, version 5 no material: its tool comes in wood.
   // Version 6 had no nicotine patch: its crew gets none. Version 7 had no refinery switch: its
-  // refineries come back on.
+  // refineries come back on. Version 8 had no history: its run starts with an empty one.
   const version = save.version;
   if (
     version !== SAVE_VERSION &&
@@ -547,7 +667,8 @@ export function importSave(text: string): GameState {
     version !== 4 &&
     version !== 5 &&
     version !== 6 &&
-    version !== 7
+    version !== 7 &&
+    version !== 8
   ) {
     throw new Error(`Version de sauvegarde inconnue : ${String(save.version)}.`);
   }
@@ -585,6 +706,7 @@ export function importSave(text: string): GameState {
     completedAt: optional('completedAt'),
     runs: count('runs'),
     bestDurationS: optional('bestDurationS'),
+    history: version === SAVE_VERSION ? readHistory(save.history) : newHistory(),
   };
   if (state.startMass <= 0) throw new Error('Champ « startMass » invalide.');
   if (state.tool >= TOOLS.length) throw new Error('Champ « tool » invalide.');
