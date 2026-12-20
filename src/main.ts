@@ -9,6 +9,7 @@ import { drawBlackHole } from './blackhole.ts';
 import { BUILDINGS, refineryPrice } from './buildings.ts';
 import { renderEndChart } from './end-chart.ts';
 import { formatGrams } from './format.ts';
+import { massGaugeFraction, massGaugeTicks } from './mass-gauge.ts';
 import {
   buildBuilding,
   buildRefinery,
@@ -93,6 +94,9 @@ const ui = {
   workersLayer: $<HTMLCanvasElement>('workers-layer'),
   mass: $('mass'),
   matter: $('matter'),
+  massGauge: $('mass-gauge'),
+  massGaugeFill: $('mass-gauge-fill'),
+  massGaugeTicks: $('mass-gauge-ticks'),
   floaters: $('floaters'),
   tool: $('tool'),
   toolGrade: $('tool-grade'),
@@ -183,8 +187,28 @@ function seconds(value: number): string {
   return `${value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`;
 }
 
+/** The starting mass the graduations of the gauge were drawn for. */
+let massGaugeTicksFor: number | null = null;
+
+/** The remaining-mass gauge (D16): its fill, and its graduations when the starting mass changes. */
+function renderMassGauge(): void {
+  const fraction = massGaugeFraction(state.startMass, state.mass);
+  ui.massGaugeFill.style.width = `${fraction * 100}%`;
+  ui.massGauge.setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
+  if (massGaugeTicksFor === state.startMass) return;
+  massGaugeTicksFor = state.startMass;
+  ui.massGaugeTicks.replaceChildren(
+    ...massGaugeTicks(state.startMass).map((tick) => {
+      const mark = document.createElement('span');
+      mark.style.left = `${tick * 100}%`;
+      return mark;
+    }),
+  );
+}
+
 function render(): void {
   ui.mass.textContent = formatGrams(state.mass);
+  renderMassGauge();
   ui.matter.textContent = formatGrams(state.matter);
   drawBlackHole(ui.canvas, remainingFraction(state));
   ui.hole.disabled = isComplete(state);
