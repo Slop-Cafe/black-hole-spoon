@@ -280,7 +280,9 @@ const buildingButtons = BUILDINGS.map((building) => {
   const button = document.createElement('button');
   button.type = 'button';
   button.addEventListener('click', () => {
-    state = buildBuilding(state, building.id);
+    const result = buildBuilding(state, building.id);
+    state = result.state;
+    send(result.events);
     save();
     render();
   });
@@ -424,6 +426,11 @@ ui.hole.addEventListener('click', () => {
 for (const [button, buy] of [
   [ui.toolButton, upgradeTool],
   [ui.nextToolButton, buyTool],
+  [ui.hire, hireWorker],
+  [ui.crewSpeed, upgradeCrewSpeed],
+  [ui.crewPatch, upgradeCrewPatch],
+  [ui.crewToolUp, upgradeCrewTool],
+  [ui.buildRefinery, buildRefinery],
 ] as const) {
   button.addEventListener('click', () => {
     const result = buy(state);
@@ -433,25 +440,6 @@ for (const [button, buy] of [
     render();
   });
 }
-
-for (const [button, buy] of [
-  [ui.hire, hireWorker],
-  [ui.crewSpeed, upgradeCrewSpeed],
-  [ui.crewPatch, upgradeCrewPatch],
-  [ui.crewToolUp, upgradeCrewTool],
-] as const) {
-  button.addEventListener('click', () => {
-    state = buy(state);
-    save();
-    render();
-  });
-}
-
-ui.buildRefinery.addEventListener('click', () => {
-  state = buildRefinery(state);
-  save();
-  render();
-});
 
 ui.toggleRefineries.addEventListener('click', () => {
   state = toggleRefineries(state);
