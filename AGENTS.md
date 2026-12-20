@@ -64,7 +64,7 @@ Les classements et les objectifs sont calculés par le backend à partir des év
 ### La sauvegarde
 
 - Elle reste dans le navigateur (`localStorage`), sous une clé propre au slop.
-- **Elle s'exporte et s'importe en JSON** : c'est déjà câblé (`exportSave` et `importSave` dans `src/game.ts`, boutons dans `index.html`). Gardez-le.
+- **Elle s'exporte et s'importe en JSON** depuis la barre slop-cafe, au-dessus de chaque build (exporter, importer, réinitialiser) : c'est déjà câblé (`exportSave` et `importSave` dans `src/game.ts`, branchés par `Slop.registerSave()` dans `src/main.ts`). Gardez-le, et n'ajoutez pas de boutons de sauvegarde dans la page : la barre s'en charge. Si l'état du jeu change de forme, gardez ces trois fonctions à jour : `import` lève une `Error` au message lisible quand un fichier est refusé, `reset` repart d'une partie neuve. La barre occupe les 34 px du haut de la page : n'y mettez pas de contrôle en `position: fixed`.
 - Les builds changent souvent et cassent les sauvegardes. Quand le format change, incrémentez `SAVE_VERSION` et convertissez les anciennes versions dans `importSave` quand c'est raisonnable : les joueurs passent d'un build à l'autre avec leur fichier.
 
 ### Les commits

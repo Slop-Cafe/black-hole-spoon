@@ -133,9 +133,6 @@ const ui = {
   leaderboardNote: $('leaderboard-note'),
   credits: $('credits'),
   creditsNote: $('credits-note'),
-  exportButton: $<HTMLButtonElement>('export'),
-  importInput: $<HTMLInputElement>('import'),
-  saveStatus: $('save-status'),
 };
 
 /** Manifest of this build, null until loaded (or if the slug is still the `<slug>` placeholder). */
@@ -165,28 +162,12 @@ function save(): void {
   } catch {}
 }
 
-function downloadSave(): void {
-  const blob = new Blob([exportSave(state)], { type: 'application/json' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `${manifest?.slop ?? 'slop'}-save.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1_000);
-  ui.saveStatus.textContent = 'Sauvegarde exportée.';
-}
-
-async function uploadSave(file: File): Promise<void> {
-  try {
-    state = importSave(await file.text());
-    save();
-    render();
-    ui.saveStatus.textContent = 'Sauvegarde importée.';
-    if (isComplete(state)) void showEndScreen();
-  } catch (error) {
-    ui.saveStatus.textContent = `Import impossible : ${error instanceof Error ? error.message : String(error)}`;
-  } finally {
-    ui.importInput.value = '';
-  }
+/** Loads an exported save (old versions converted by `importSave`), or throws why it can't. */
+function loadSave(text: string): void {
+  state = importSave(text);
+  save();
+  render();
+  if (isComplete(state)) void showEndScreen();
 }
 
 // ---------------------------------------------------------------------------
@@ -495,11 +476,6 @@ window.addEventListener('resize', () => {
   if (ui.end.open) showEndCharts();
 });
 ui.login.addEventListener('click', () => window.Slop?.login());
-ui.exportButton.addEventListener('click', downloadSave);
-ui.importInput.addEventListener('change', () => {
-  const file = ui.importInput.files?.[0];
-  if (file) void uploadSave(file);
-});
 
 // ---------------------------------------------------------------------------
 // Start
@@ -530,6 +506,18 @@ async function start(): Promise<void> {
 
   const sdk = window.Slop;
   if (sdk && manifest) {
+    // The slop-cafe bar above the game (export, import, reset) goes through the game's own save.
+    // `?.`: an older backend's SDK has no registerSave, and the game must still start.
+    sdk.registerSave?.({
+      export: () => exportSave(state),
+      import: loadSave,
+      // A run from scratch, at the test mass in test mode; render() also closes the end screen.
+      reset: () => {
+        state = newGame(testMass ?? START_MASS);
+        save();
+        render();
+      },
+    });
     // On slop-cafe the SDK reads slop and build from the URL. With `vite dev`, the page is served at
     // `/`: give them explicitly (the dev server proxies `/sdk.js` and `/api` to the backend).
     await sdk.init(onSlopCafe ? undefined : { slop: manifest.slop, build: DEV_BUILD });
