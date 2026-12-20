@@ -3,8 +3,10 @@
  * per second over time, with the workers hired and the refineries built marked on the time axis.
  *
  * {@link endChart} computes the chart (scales, points, ticks) without the DOM, so it is tested;
- * {@link renderEndChart} draws it in SVG. Both curves use a log scale: the values go from a few
- * grams to 10^15 g, and a linear scale would flatten everything but the first minutes.
+ * {@link renderEndChart} draws it in SVG. The matter removed per second uses a log scale: the values go
+ * from a few grams to 10^15 g, and a linear scale would flatten everything but the first minutes.
+ * The size of the hole uses a {@link drainScale}: it goes down from the first record to the empty hole
+ * all along the run, even when the hole stays at 99.9 % of its size until the last minute.
  *
  * The time axis is compressed (D13): it starts at the first record of the history, and every period
  * of more than {@link IDLE_GAP_S} without activity (the game closed, the player away) shrinks to a
@@ -102,6 +104,13 @@ const FOOTER = 6;
 /** Below this width the chart is squeezed: the modal is never that narrow in practice. */
 const MIN_WIDTH = 260;
 const MAX_TICKS = 5;
+/**
+ * Power of the {@link drainScale}: below 1, it shrinks the last powers of 10 removed, which come all
+ * at once at the end of a run, and gives more height to the long start.
+ */
+export const DRAIN_POWER = 0.5;
+/** Minimum room between two ticks of the drain scale, in pixels. */
+const DRAIN_TICK_SPACING = 14;
 /** Lowest power of 10 of the rate scale: 1 mg/s. */
 const RATE_FLOOR = -3;
 /** Steps of the time axis, in seconds: each one gives whole labels. */
@@ -138,6 +147,45 @@ export function linearScale(d0: number, d1: number, r0: number, r1: number): (va
 export function logScale(lo: number, hi: number, r0: number, r1: number): (value: number) => number {
   const scale = linearScale(Math.log10(lo), Math.log10(hi), r0, r1);
   return (value) => scale(Math.log10(Math.max(value, lo)));
+}
+
+/**
+ * The scale of the size of the hole, from `[top, bottom]`: the log of the matter removed
+ * (`size - mass`), from `firstRemoved` at the top to `size` (the empty hole) at the bottom, raised
+ * to the power {@link DRAIN_POWER}. A plain log gives each power of 10 removed the same height, and
+ * the last ones, removed in a few seconds by the last tools, take most of the chart: the hole looks
+ * full until the end. Masses above `size - firstRemoved` land on the top, an empty hole at the bottom.
+ */
+export function drainScale(
+  size: number,
+  firstRemoved: number,
+  top: number,
+  bottom: number,
+  power = DRAIN_POWER,
+): (mass: number) => number {
+  const from = Math.log10(firstRemoved);
+  const span = Math.log10(size) - from;
+  return (mass) => {
+    const removed = size - Math.max(0, mass);
+    const share = span > 0 && removed > 0 ? (Math.log10(removed) - from) / span : removed > 0 ? 1 : 0;
+    return top + Math.min(1, Math.max(0, share)) ** power * (bottom - top);
+  };
+}
+
+/**
+ * The ticks of a {@link drainScale}: « vide » at the bottom, then each power of 10 removed above
+ * `firstRemoved`, « − 1 kg », « − 10¹² g »…, going up, without the ones too close to a tick below.
+ */
+export function drainTicks(size: number, firstRemoved: number, y: (mass: number) => number): ChartTick[] {
+  const ticks: ChartTick[] = [{ at: y(0), label: 'vide' }];
+  const top = Math.log10(firstRemoved);
+  for (let exponent = Math.ceil(Math.log10(size)) - 1; exponent >= top - 1e-9; exponent--) {
+    const at = y(size - 10 ** exponent);
+    if (ticks.every((tick) => Math.abs(tick.at - at) >= DRAIN_TICK_SPACING)) {
+      ticks.push({ at, label: `− ${formatPower(10 ** exponent)}` });
+    }
+  }
+  return ticks;
 }
 
 /**
@@ -396,8 +444,12 @@ export function endChart(history: GameHistory, width: number): EndChart | null {
   const axisTop = refineryRow + MARK_ROW - 2;
   const height = axisTop + (lines - 1) * AXIS_LINE + FOOTER;
 
-  const [massLo, massHi] = massDomain;
-  const massY = logScale(massLo, massHi, massBottom, massTop);
+  // The size of the hole at the start: 10^15 g in the game, the power of 10 above the largest mass.
+  const size = massDomain[1];
+  const removed = points.map((point) => size - point.mass).filter((value) => value > 0);
+  // The scale starts at the first matter removed: a history kept late in a run starts at the top.
+  const firstRemoved = removed.length > 0 ? Math.min(...removed) : size / 10;
+  const massY = drainScale(size, firstRemoved, massTop, massBottom);
   const [rateLo, rateHi] = rateDomain;
   const rateY = logScale(rateLo, rateHi, rateBottom, rateTop);
 
@@ -412,10 +464,7 @@ export function endChart(history: GameHistory, width: number): EndChart | null {
       top: massTop,
       bottom: massBottom,
       points: points.map((point) => ({ x: x(point.elapsedS), y: massY(point.mass) })),
-      ticks: decadeTicks(massLo, massHi).map((value) => ({
-        at: massY(value),
-        label: formatPower(value),
-      })),
+      ticks: drainTicks(size, firstRemoved, massY),
     },
     rate: {
       title: 'Matière enlevée par seconde',
