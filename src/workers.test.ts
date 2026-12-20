@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   BREAK_MS,
+  firstOnBreak,
   hireWorker,
   LEG_MS,
   legMs,
@@ -10,6 +11,7 @@ import {
   PATCH_TRIPS,
   patchUpgradePrice,
   phaseProgress,
+  QUIT_CHANCE,
   speedUpgradePrice,
   tickWorkers,
   TRIPS_BEFORE_BREAK,
@@ -17,6 +19,7 @@ import {
   upgradePatch,
   upgradeSpeed,
   upgradeWorkerTool,
+  whipWorker,
   WORKER_BASE_PRICE,
   workerPrice,
   workersOnBreak,
@@ -249,5 +252,63 @@ describe('group upgrades', () => {
       ok: false,
       reason: 'not-enough-matter',
     });
+  });
+});
+
+describe('whip', () => {
+  /** A crew of `count` workers, all on a cigarette break, halfway through it. */
+  function smoking(count: number): WorkersState {
+    const state = crew(count);
+    const worker = { phase: 'clope' as const, elapsedMs: BREAK_MS / 2, trips: TRIPS_BEFORE_BREAK };
+    return { ...state, workers: state.workers.map(() => ({ ...worker })) };
+  }
+
+  it('ends the break at once: the worker walks back to the hole, trips counted from zero', () => {
+    const state = smoking(2);
+    const { state: whipped, outcome } = whipWorker(state, 1, 0.5);
+    assert.equal(outcome, 'back-to-work');
+    assert.deepEqual(whipped.workers[1], { phase: 'aller', elapsedMs: 0, trips: 0 });
+    assert.deepEqual(whipped.workers[0], state.workers[0]);
+    assert.equal(workersOnBreak(whipped), 1);
+    // A full cycle of trips again before the next break.
+    const later = tickWorkers(whipped, (TRIPS_BEFORE_BREAK * 2 - 1) * LEG_MS, 1).state;
+    assert.equal(later.workers[1]!.phase, 'retour');
+  });
+
+  it('makes the worker quit when the roll is under 10 %: the crew shrinks and the next hire costs less', () => {
+    assert.equal(QUIT_CHANCE, 0.1);
+    const state = smoking(3);
+    const { state: left, outcome } = whipWorker(state, 0, 0.05);
+    assert.equal(outcome, 'quit');
+    assert.equal(left.workers.length, 2);
+    assert.equal(workerPrice(left.workers.length), workerPrice(2));
+    assert.ok(workerPrice(left.workers.length) < workerPrice(state.workers.length));
+    assert.equal(whipWorker(state, 0, QUIT_CHANCE).outcome, 'back-to-work');
+  });
+
+  it('does nothing to a worker who is walking, or to nobody', () => {
+    const state = crew(2);
+    assert.deepEqual(whipWorker(state, 0, 0), { state, outcome: 'not-on-break' });
+    assert.deepEqual(whipWorker(state, 5, 0), { state, outcome: 'not-on-break' });
+    const back = tickWorkers(state, LEG_MS + 10, 1).state;
+    assert.equal(back.workers[0]!.phase, 'retour');
+    assert.deepEqual(whipWorker(back, 0, 0), { state: back, outcome: 'not-on-break' });
+  });
+
+  it('finds the first worker on a break, or -1', () => {
+    assert.equal(firstOnBreak(crew(3)), -1);
+    const state = crew(3);
+    state.workers[2] = { phase: 'clope', elapsedMs: 0, trips: TRIPS_BEFORE_BREAK };
+    assert.equal(firstOnBreak(state), 2);
+  });
+
+  it('sends about 10 % of the whipped workers away over many lashes', () => {
+    let quit = 0;
+    const lashes = 1_000;
+    for (let i = 0; i < lashes; i++) {
+      // Rolls spread evenly over [0, 1), like Math.random() over many lashes.
+      if (whipWorker(smoking(1), 0, (i * 0.618_033_988_75) % 1).outcome === 'quit') quit += 1;
+    }
+    assert.ok(Math.abs(quit / lashes - QUIT_CHANCE) < 0.01, `${quit} / ${lashes}`);
   });
 });

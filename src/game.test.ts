@@ -5,6 +5,7 @@ import {
   buildRefinery,
   buyTool,
   click,
+  crewIsFull,
   exportSave,
   type GameEvent,
   type GameState,
@@ -29,6 +30,7 @@ import {
   upgradeCrewSpeed,
   upgradeCrewTool,
   upgradeTool,
+  whipWorker,
 } from './game.ts';
 import { BUILDINGS, newBuildings, REFINERY_BASE_PRICE } from './buildings.ts';
 import { TOOLS, toolPrice } from './tools.ts';
@@ -367,6 +369,40 @@ describe('workers', () => {
       ['milestone', 'game_completed', 'x.hole_emptied'],
     );
     assert.deepEqual(tick(state, 60_000), { state, events: [] });
+  });
+});
+
+describe('whip', () => {
+  /** A full shack whose workers are all on a cigarette break. */
+  function smokingShack(): GameState {
+    const state = hired(5);
+    const workers = state.workers.workers.map(() => ({ phase: 'clope' as const, elapsedMs: 0, trips: 10 }));
+    return { ...state, workers: { ...state.workers, workers } };
+  }
+
+  it('sends a smoker back to work, for free', () => {
+    const state = smokingShack();
+    const { state: whipped, outcome } = whipWorker(state, 0, 0.9);
+    assert.equal(outcome, 'back-to-work');
+    assert.equal(whipped.workers.workers[0]?.phase, 'aller');
+    assert.equal(whipped.matter, state.matter);
+  });
+
+  it('frees a bed when the worker quits: hiring is possible again, at the price of the crew left', () => {
+    const state = smokingShack();
+    assert.equal(crewIsFull(state), true);
+    const { state: left, outcome } = whipWorker(state, 2, 0);
+    assert.equal(outcome, 'quit');
+    assert.equal(left.workers.workers.length, 4);
+    assert.equal(crewIsFull(left), false);
+    const rehired = hireWorker({ ...left, matter: workerPrice(4) });
+    assert.equal(rehired.state.workers.workers.length, 5);
+    assert.equal(rehired.state.matter, 0);
+  });
+
+  it('does nothing once the hole is empty', () => {
+    const done = { ...smokingShack(), completedAt: 1 };
+    assert.deepEqual(whipWorker(done, 0, 0), { state: done, outcome: 'not-on-break' });
   });
 });
 

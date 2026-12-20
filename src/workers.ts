@@ -218,3 +218,38 @@ export function upgradePatch(state: WorkersState, matter: number): Purchase {
 export function upgradeWorkerTool(state: WorkersState, matter: number, price: number): Purchase {
   return pay(price, matter, { ...state, toolLevel: state.toolLevel + 1 });
 }
+
+/** Chance, on each lash of the whip, that the worker quits the site for good (D15 in SPEC.md). */
+export const QUIT_CHANCE = 0.1;
+
+/** Index of the first worker on a cigarette break, or -1 when nobody smokes. */
+export function firstOnBreak(state: WorkersState): number {
+  return state.workers.findIndex((worker) => worker.phase === 'clope');
+}
+
+/**
+ * What a lash of the whip did: nothing (the worker is not on a break, or does not exist), the
+ * worker went back to work, or the worker quit.
+ */
+export type WhipOutcome = 'not-on-break' | 'back-to-work' | 'quit';
+
+/**
+ * Whips the worker at `index`, if they are on a cigarette break (D15 in SPEC.md): the break ends at
+ * once and they walk back to the hole, with the trips before the next break counted from zero. But
+ * when `roll` (from 0 to 1, `Math.random()` by default) is under {@link QUIT_CHANCE}, they quit:
+ * they leave the crew, freeing their bed, and the next hire costs as much as the crew left.
+ */
+export function whipWorker(
+  state: WorkersState,
+  index: number,
+  roll: number = Math.random(),
+): { state: WorkersState; outcome: WhipOutcome } {
+  if (state.workers[index]?.phase !== 'clope') return { state, outcome: 'not-on-break' };
+  if (roll < QUIT_CHANCE) {
+    return { state: { ...state, workers: state.workers.filter((_, i) => i !== index) }, outcome: 'quit' };
+  }
+  const workers = state.workers.map((worker, i): Worker =>
+    i === index ? { phase: 'aller', elapsedMs: 0, trips: 0 } : worker,
+  );
+  return { state: { ...state, workers }, outcome: 'back-to-work' };
+}

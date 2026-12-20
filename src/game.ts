@@ -42,6 +42,8 @@ import {
   upgradePatch,
   upgradeSpeed,
   upgradeWorkerTool,
+  whipWorker as whipCrewWorker,
+  type WhipOutcome,
   type Worker,
   type WorkerPhase,
   type WorkersState,
@@ -465,6 +467,21 @@ export function hireWorker(state: GameState): GameStep {
   const workers = step.state.workers.workers.length;
   const hired = { ...step.state, history: withPurchase(step.state, 'worker') };
   return { state: hired, events: [{ type: 'x.worker_hired', payload: { workers } }, ...step.events] };
+}
+
+/**
+ * Whips the worker at `index` if they are on a cigarette break (D15): back to work at once, or, one
+ * time in ten, they quit for good. Free; nothing happens once the hole is empty. `roll` is for tests.
+ */
+export function whipWorker(
+  state: GameState,
+  index: number,
+  roll?: number,
+): { state: GameState; outcome: WhipOutcome } {
+  if (isComplete(state)) return { state, outcome: 'not-on-break' };
+  const result = whipCrewWorker(state.workers, index, roll);
+  if (result.outcome === 'not-on-break') return { state, outcome: result.outcome };
+  return { state: { ...state, workers: result.state }, outcome: result.outcome };
 }
 
 /** Makes the whole crew, present and future, walk faster. */
