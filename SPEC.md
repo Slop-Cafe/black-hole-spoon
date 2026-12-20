@@ -93,6 +93,8 @@ Idée de **Damso** :
 - **Patch de nicotine** (D8, idée de **Damso**) : un upgrade de groupe qui augmente le nombre de trajets entre deux pauses clope. Chaque niveau ajoute **5 trajets** (10, 15, 20…) ; la pause garde ses 20 s. Le prix monte à chaque niveau, comme la vitesse de marche. Chiffres du product owner, à régler en jouant.
 - Les upgrades s'appliquent **à tout le groupe**, jamais à un ouvrier seul : vitesse de marche, et outil des ouvriers (qui suit le même catalogue que les outils de clic).
 - On voit les ouvriers marcher à l'écran, et leur pause clope.
+- **Le fouet** (D15, idée de **Sadikovic Rusmir**, règle de **Damso**) : on peut fouetter un ouvrier **en pause clope**. Sa pause s'arrête tout de suite et il repart vers le trou noir. Mais à chaque coup de fouet, **10 % de chance qu'il se barre** : il quitte le chantier pour de bon, et il faut en ré-embaucher un (« au pire tu t'emmerdre a re-pop un ovrier »).
+  - Choix du product owner : on fouette en cliquant sur un ouvrier en pause dans la scène, ou avec un bouton **« Fouetter »** dans le panneau des ouvriers qui fouette un ouvrier en pause (grisé quand personne ne fume). Le fouet est gratuit. Un ouvrier qui se barre libère sa place de logement, et le prix de la prochaine embauche suit le nombre d'ouvriers restants. Un petit message dit qui s'est barré.
 
 ### Raffineur et bâtiments — D4
 
@@ -123,6 +125,14 @@ Retour de **Damso** sur le build du redesign (D9) :
   - Le bouton de l'outil suivant l'achète ; il reste grisé tant que l'outil actuel n'est pas en neutronium. Au dernier outil, la flèche et le bouton suivant disparaissent.
   - La phrase « L'outil suivant se vend quand celui-ci est en … » est retirée : le bouton grisé suffit.
   - Le partage des rôles entre les deux boutons est un choix du product owner.
+
+### Retour visuel des grammes — D14
+
+Retour de **Sadikovic Rusmir**, en jouant : « visuellement l'incrémentation en g est trop discréte, je ne me suis mam pas rendu compte que j'était entrain d'empiler des grammes. Un peu plus de retour visuél serait bienvenu un truc qui clignote ou chez pas ». **Damso** : « yes ! bonne idée ».
+
+- À chaque clic, un **« +N g »** (la capacité de l'outil, formatée comme le stock) jaillit du trou noir et monte vers le compteur de matière en s'effaçant.
+- Le **compteur de matière** du bandeau **clignote / grossit** brièvement chaque fois qu'il augmente, au clic comme au retour d'un ouvrier.
+- Quand un ouvrier jette sa charge, un « +N g » discret apparaît au-dessus de lui dans la scène. Choix du product owner : sans regrouper, ces chiffres sont trop nombreux avec beaucoup d'ouvriers ; au-delà de quelques-uns par seconde, ils se regroupent ou s'espacent.
 
 ## Progression
 
@@ -176,6 +186,9 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D12 — Événements suivis et générique de fin.** « il faudrait changer les évènements qu'on tracke sur ce jeu : déjà les objectifs commu il faudrait dire 10 trous noirs vidés collectivement, 1 quadrillion de grammes dépensés. […] à la fin on peut faire le générique dans une modale avec les credits, la courbe de taille du trou noir dans le temps + courbe de "matière enlevée par seconde", le leaderboard mais uniquement sur ce build en cours […] ». #game-design · Damso · 2026-12-20 10:49 UTC (1584160793472139295).
 - **D13 — Des courbes de générique lisibles.** « un peu pourri le graphe historique il faudrait le logscale fais des tests avec mon historique d'évènements ça devrait être assez clair comment présenter la data d'une manière qui occupe tout le graphe et où on voit ce qui se passe. potentiellement on peut éllipser les longues périodes où il ne se passe rien dans les évènements ». #game-design · Damso · 2026-12-20 12:26 UTC (1584185273875431575).
 
+- **D14 — Plus de retour visuel sur les grammes.** Sadikovic Rusmir : « visuellement l'incrémentation en g est trop discréte […] Un peu plus de retour visuél serait bienvenu un truc qui clignote ou chez pas » ; Damso : « yes ! bonne idée ». Échange recopié par Damso dans #game-design · 2026-12-20 15:02 UTC (1584224528786002112).
+- **D15 — Le fouet.** Sadikovic Rusmir : « j'en ai deux en pause clope ca va pas du tout , il est ou le fouet?? » ; Damso : « tu peux fouetter quand il est en pause et ça termine sa pause tout de suite », « à chaque coup y'a 10% de chance qu'ils se barrent » ; Sadikovic Rusmir : « j'aime bien l'idée ça met du piment dans le jeu ». #game-design · 2026-12-20 15:02 et 15:04 UTC (1584224528786002112, 1584224906076495945).
+
 Le sondage « [TEST] Sondage de test du product owner, ne compte pas : la cuillère préférée ? » (#votes, 2026-12-19, 1583985729653055679) n'était qu'un test du système de sondage, demandé par l'admin : sa décision `adopted` ne s'applique pas.
 
 ## Sondages en cours
@@ -185,6 +198,7 @@ Aucun.
 ## Idées en attente
 
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
+- Variante du fouet de **Sadikovic Rusmir** : chaque coup donne aussi **+10 % d'efficacité et 10 % de pause clope en moins** (Damso : « les deux marchent remarque »). La règle de Damso (fin de pause immédiate) est appliquée d'abord ; la variante pourra s'y ajouter après avoir joué.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-20T12:26:42.031Z
+Discussions lues jusqu'au : 2026-12-20T15:04:11.084Z
