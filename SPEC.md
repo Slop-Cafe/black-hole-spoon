@@ -143,6 +143,12 @@ Retour de **Damso** sur le build du redesign (D9) :
   - les crédits ;
   - la courbe de la **taille du trou noir** dans le temps et celle de la **matière enlevée par seconde**, avec les achats de raffineurs et les embauches d'ouvriers marqués sur le graphe ;
   - le **classement limité au build en cours**.
+- **Lisibilité des courbes** (D13, idée de **Damso**) : les courbes doivent occuper tout le graphe et montrer ce qui se passe.
+  - L'axe du temps commence au **premier relevé enregistré**, pas à 0.
+  - Une période **sans événement de plus de 5 minutes** (jeu fermé, absence) est **réduite à une coupure** marquée « // » avec la durée sautée (choix du product owner).
+  - Les axes verticaux restent en **échelle logarithmique**.
+  - Une échelle de temps logarithmique reste possible si les coupures ne suffisent pas.
+  - À tester avec un historique réel comme celui de Damso (longues absences, achats concentrés à la fin).
 
 ## Ton et lore
 
@@ -167,6 +173,7 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D10 — L'easter egg.** « un easter egg obligatoire avec cette image ». #game-design · Damso · 2026-12-19 22:41 UTC (1583977512222986350).
 - **D11 — Retouches du redesign.** « panneau ouvrier : moins busy. Affiche les infos de manière structurée […] outil : mets plutôt en dessous du trou noir un bouton "outil actuel" une flèche "outil suivant". chacun porte ses stats. enlève la phrase "l'outil suivant se vend ...." ». #game-design · Damso · 2026-12-19 23:20 UTC (1583987542880165898).
 - **D12 — Événements suivis et générique de fin.** « il faudrait changer les évènements qu'on tracke sur ce jeu : déjà les objectifs commu il faudrait dire 10 trous noirs vidés collectivement, 1 quadrillion de grammes dépensés. […] à la fin on peut faire le générique dans une modale avec les credits, la courbe de taille du trou noir dans le temps + courbe de "matière enlevée par seconde", le leaderboard mais uniquement sur ce build en cours […] ». #game-design · Damso · 2026-12-20 10:49 UTC (1584160793472139295).
+- **D13 — Des courbes de générique lisibles.** « un peu pourri le graphe historique il faudrait le logscale fais des tests avec mon historique d'évènements ça devrait être assez clair comment présenter la data d'une manière qui occupe tout le graphe et où on voit ce qui se passe. potentiellement on peut éllipser les longues périodes où il ne se passe rien dans les évènements ». #game-design · Damso · 2026-12-20 12:26 UTC (1584185273875431575).
 
 Le sondage « [TEST] Sondage de test du product owner, ne compte pas : la cuillère préférée ? » (#votes, 2026-12-19, 1583985729653055679) n'était qu'un test du système de sondage, demandé par l'admin : sa décision `adopted` ne s'applique pas.
 
@@ -179,4 +186,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-20T10:49:25.448Z
+Discussions lues jusqu'au : 2026-12-20T12:26:42.031Z
