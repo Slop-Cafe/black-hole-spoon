@@ -130,6 +130,20 @@ Retour de **Damso** sur le build du redesign (D9) :
 - Fin de partie : le trou noir est vide (masse 0). Le jeu envoie `game_completed` avec la durée de la partie : le classement « Plus rapides » compare ces durées.
 - Les 10^15 g du départ se lisent ici en échelle courte (un quadrillion = 10^15) : en échelle longue, c'est 10^24 g, et la partie ne finirait jamais. À ajuster en jouant.
 
+### Suivi de la partie et générique de fin (D12, idée de **Damso**)
+
+- **Objectifs de la communauté** : **10 trous noirs vidés** collectivement (remplace l'objectif de 1000), et **1 quadrillion de grammes dépensés** (10^15 g, somme sur tous les joueurs). « Dépensés », choix du product owner : la matière payée en achats (outils, matériaux, ouvriers et leurs upgrades, raffineurs, bâtiments), pas la matière retirée du trou, sinon l'objectif vaudrait un seul trou noir.
+- **Pendant une partie**, le jeu envoie :
+  - un relevé de progression **toutes les 5 minutes** (temps écoulé, masse restante, matière retirée, matière retirée par seconde) ;
+  - un événement à **chaque ordre de grandeur** de matière retirée : 10 g, 100 g, 1 kg… jusqu'à 10^15 g ;
+  - un événement à **chaque raffineur acheté** et à **chaque ouvrier embauché** ;
+  - le montant de matière dépensée à chaque achat (pour l'objectif ci-dessus).
+- **Historique local** : ces relevés et ces achats sont aussi gardés dans la sauvegarde, pour que le générique se dessine sans dépendre du serveur (choix du product owner).
+- **Générique de fin** : à la fin de la partie, une **fenêtre modale** avec
+  - les crédits ;
+  - la courbe de la **taille du trou noir** dans le temps et celle de la **matière enlevée par seconde**, avec les achats de raffineurs et les embauches d'ouvriers marqués sur le graphe ;
+  - le **classement limité au build en cours**.
+
 ## Ton et lore
 
 - Le contraste entre l'objet cosmique et l'outil de cuisine est la blague centrale : un trou noir de film de science-fiction, vidé à la cuillère à café.
@@ -152,6 +166,7 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 - **D9 — Le redesign de l'écran.** Bandeau du haut, bouton d'outil rond, ouvriers sci-fi à gauche avec le bonhomme bâton, chantier animé à droite avec raffineur on/off. #game-design · Damso · 2026-12-19 22:40 UTC (1583977430647836763).
 - **D10 — L'easter egg.** « un easter egg obligatoire avec cette image ». #game-design · Damso · 2026-12-19 22:41 UTC (1583977512222986350).
 - **D11 — Retouches du redesign.** « panneau ouvrier : moins busy. Affiche les infos de manière structurée […] outil : mets plutôt en dessous du trou noir un bouton "outil actuel" une flèche "outil suivant". chacun porte ses stats. enlève la phrase "l'outil suivant se vend ...." ». #game-design · Damso · 2026-12-19 23:20 UTC (1583987542880165898).
+- **D12 — Événements suivis et générique de fin.** « il faudrait changer les évènements qu'on tracke sur ce jeu : déjà les objectifs commu il faudrait dire 10 trous noirs vidés collectivement, 1 quadrillion de grammes dépensés. […] à la fin on peut faire le générique dans une modale avec les credits, la courbe de taille du trou noir dans le temps + courbe de "matière enlevée par seconde", le leaderboard mais uniquement sur ce build en cours […] ». #game-design · Damso · 2026-12-20 10:49 UTC (1584160793472139295).
 
 Le sondage « [TEST] Sondage de test du product owner, ne compte pas : la cuillère préférée ? » (#votes, 2026-12-19, 1583985729653055679) n'était qu'un test du système de sondage, demandé par l'admin : sa décision `adopted` ne s'applique pas.
 
@@ -164,4 +179,4 @@ Aucun.
 - Noms et capacités des bâtiments (D4) : à proposer sur Discord.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-19T23:20:59.288Z
+Discussions lues jusqu'au : 2026-12-20T10:49:25.448Z
