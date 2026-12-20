@@ -13,6 +13,7 @@ import {
   hireWorker,
   housing,
   importSave,
+  isComplete,
   newGame,
   nextToolPrice,
   remainingFraction,
@@ -68,19 +69,50 @@ describe('click', () => {
     assert.equal(remainingFraction(state), 0.75);
   });
 
-  it('sends milestones at 1 kg, 1 t and 1 kt removed', () => {
-    const almost = { ...newGame(), mass: START_MASS - 999, matter: 999 };
-    assert.deepEqual(click(almost, 0).events, [
+  it('sends a milestone at 10 g, 1 kg and 1 Gt removed', () => {
+    const ten = { ...newGame(), mass: START_MASS - 9, matter: 9 };
+    assert.deepEqual(click(ten, 0).events, [
+      { type: 'milestone', payload: { name: 'removed-10g', value: 10 } },
+    ]);
+    const kilo = { ...newGame(), mass: START_MASS - 999 };
+    assert.deepEqual(click(kilo, 0).events, [
       { type: 'milestone', payload: { name: 'removed-1kg', value: 1e3 } },
     ]);
-    const tonne = { ...newGame(), mass: START_MASS - 999_999 };
-    assert.deepEqual(click(tonne, 0).events, [
-      { type: 'milestone', payload: { name: 'removed-1t', value: 1e6 } },
-    ]);
-    const kilotonne = { ...newGame(), mass: START_MASS - 1e9 + 1 };
-    assert.deepEqual(click(kilotonne, 0).events, [
-      { type: 'milestone', payload: { name: 'removed-1kt', value: 1e9 } },
-    ]);
+    const last = { ...newGame(), mass: 1 };
+    assert.deepEqual(click(last, 0).events[0], {
+      type: 'milestone',
+      payload: { name: 'removed-1Gt', value: 1e15 },
+    });
+  });
+
+  it('sends a milestone at each power of 10 crossed in a run, once each', () => {
+    let state: GameState = newGame();
+    const events: GameEvent[] = [];
+    let now = 0;
+    // A few clicks with each tool, then the supertanker in neutronium until the hole is empty.
+    for (let tool = 0; tool < TOOLS.length && !isComplete(state); tool++) {
+      for (let i = 0; i < 30 && !isComplete(state); i++) {
+        const result = click({ ...state, tool, toolGrade: tool === TOOLS.length - 1 ? 3 : 0 }, now++);
+        state = result.state;
+        events.push(...result.events);
+      }
+    }
+    while (!isComplete(state)) {
+      const result = click(state, now++);
+      state = result.state;
+      events.push(...result.events);
+    }
+    const milestones = events.flatMap((event) => (event.type === 'milestone' ? [event.payload] : []));
+    assert.deepEqual(
+      milestones.map((milestone) => milestone.name),
+      ['10g', '100g', '1kg', '10kg', '100kg', '1t', '10t', '100t', '1kt', '10kt', '100kt', '1Mt', '10Mt', '100Mt', '1Gt'].map(
+        (name) => `removed-${name}`,
+      ),
+    );
+    assert.deepEqual(
+      milestones.map((milestone) => milestone.value),
+      Array.from({ length: 15 }, (_, i) => 10 ** (i + 1)),
+    );
   });
 
   it('never takes more than what is left', () => {
@@ -129,11 +161,19 @@ describe('tool materials', () => {
     perClick.forEach((grams, i) => assert.ok(Math.abs(grams - (expected[i] ?? 0)) < 1e-9, `${grams}`));
     assert.equal(state.toolGrade, 3);
     assert.ok(Math.abs(state.matter) < 1e-9);
-    assert.deepEqual(events, [
-      { type: 'x.tool_graded', payload: { tier: 1, grade: 2 } },
-      { type: 'x.tool_graded', payload: { tier: 1, grade: 3 } },
-      { type: 'x.tool_graded', payload: { tier: 1, grade: 4 } },
-    ]);
+    assert.deepEqual(
+      events.filter((event) => event.type === 'x.tool_graded'),
+      [
+        { type: 'x.tool_graded', payload: { tier: 1, grade: 2 } },
+        { type: 'x.tool_graded', payload: { tier: 1, grade: 3 } },
+        { type: 'x.tool_graded', payload: { tier: 1, grade: 4 } },
+      ],
+    );
+    const spent = events.flatMap((event) => (event.type === 'x.matter_spent' ? [event.payload] : []));
+    assert.deepEqual(spent.map((payload) => payload.item), ['tool_grade', 'tool_grade', 'tool_grade']);
+    [100, 100 * root5, 500].forEach((price, i) =>
+      assert.ok(Math.abs((spent[i]?.grams ?? 0) - price) < 1e-9, `${spent[i]?.grams}`),
+    );
   });
 
   it('costs 100 clicks in the current material', () => {
@@ -164,7 +204,11 @@ describe('buyTool', () => {
     assert.equal(next.tool, 1);
     assert.equal(next.toolGrade, 0);
     assert.ok(Math.abs(next.matter - 100) < 1e-9);
-    assert.deepEqual(events, [{ type: 'x.tool_bought', payload: { tier: 2 } }]);
+    assert.deepEqual(events.slice(0, 1), [{ type: 'x.tool_bought', payload: { tier: 2 } }]);
+    const [, spent] = events;
+    assert.equal(spent?.type, 'x.matter_spent');
+    assert.ok(spent?.type === 'x.matter_spent' && Math.abs(spent.payload.grams - price) < 1e-9);
+    assert.equal(spent.payload.item, 'tool');
   });
 
   it('makes each click take the capacity of the new tool, in wood', () => {
@@ -213,7 +257,7 @@ describe('buyTool', () => {
 /** A started run with `count` workers hired, and nothing left in stock. */
 function hired(count: number, startMass = START_MASS): GameState {
   let state: GameState = { ...newGame(startMass), startedAt: 0, matter: 1e6 };
-  for (let i = 0; i < count; i++) state = hireWorker(state);
+  for (let i = 0; i < count; i++) state = hireWorker(state).state;
   return { ...state, matter: 0 };
 }
 
@@ -230,11 +274,11 @@ function tickMany(state: GameState, from: number, to: number, stepMs = 100) {
 
 describe('workers', () => {
   it('hires workers with matter, at a growing price', () => {
-    const state = hireWorker({ ...newGame(), matter: workerPrice(0) + 5 });
+    const state = hireWorker({ ...newGame(), matter: workerPrice(0) + 5 }).state;
     assert.equal(state.workers.workers.length, 1);
     assert.equal(state.matter, 5);
     const broke = { ...newGame(), matter: workerPrice(0) - 1 };
-    assert.deepEqual(hireWorker(broke), broke);
+    assert.deepEqual(hireWorker(broke), { state: broke, events: [] });
   });
 
   it('houses 5 workers at most in the starting shack', () => {
@@ -280,11 +324,11 @@ describe('workers', () => {
 
   it('upgrades the whole crew, workers hired later included', () => {
     let state = { ...hired(2), matter: 1e9 };
-    state = upgradeCrewSpeed(upgradeCrewTool(state));
+    state = upgradeCrewSpeed(upgradeCrewTool(state).state).state;
     assert.equal(state.workers.speedLevel, 1);
     assert.equal(state.workers.toolLevel, 1);
     assert.equal(state.matter, 1e9 - toolPrice(1) - 1_000);
-    state = hireWorker(state);
+    state = hireWorker(state).state;
     assert.equal(state.workers.workers.length, 3);
     // Every worker, the new one too, brings the tablespoon's 25 g, at the faster pace.
     state = tick(tick({ ...state, matter: 0 }, 0).state, 2 * legMs(1)).state;
@@ -292,11 +336,11 @@ describe('workers', () => {
   });
 
   it('gives the whole crew a nicotine patch for matter: 15 trips before the break', () => {
-    let state = upgradeCrewPatch({ ...hired(1), matter: patchUpgradePrice(0) });
+    let state = upgradeCrewPatch({ ...hired(1), matter: patchUpgradePrice(0) }).state;
     assert.equal(state.workers.patchLevel, 1);
     assert.equal(state.matter, 0);
-    assert.deepEqual(upgradeCrewPatch(state), state);
-    state = hireWorker({ ...state, matter: 1e9 });
+    assert.deepEqual(upgradeCrewPatch(state), { state, events: [] });
+    state = hireWorker({ ...state, matter: 1e9 }).state;
     state = tick({ ...state, matter: 0 }, 0).state;
     state = tick(state, 15 * 2 * LEG_MS - 1).state;
     assert.equal(state.matter, 2 * 14);
@@ -307,7 +351,7 @@ describe('workers', () => {
 
   it('gives the crew no tool past the supertanker', () => {
     const state = { ...hired(1), matter: 1e15, workers: { ...newWorkers(), toolLevel: TOOLS.length - 1 } };
-    assert.deepEqual(upgradeCrewTool(state), state);
+    assert.deepEqual(upgradeCrewTool(state), { state, events: [] });
   });
 
   it('can empty the hole on their own and finish the run', () => {
@@ -318,19 +362,100 @@ describe('workers', () => {
     assert.equal(state.completedAt, 4 * 2 * LEG_MS);
     assert.deepEqual(
       events.map((event) => event.type),
-      ['game_completed', 'x.hole_emptied'],
+      ['milestone', 'game_completed', 'x.hole_emptied'],
     );
     assert.deepEqual(tick(state, 60_000), { state, events: [] });
   });
 });
 
+describe('progress reports', () => {
+  const progress = (events: GameEvent[]) =>
+    events.flatMap((event) => (event.type === 'x.progress' ? [event.payload] : []));
+
+  it('sends a report every 5 minutes of the run', () => {
+    const start = tick(hired(2), 0).state;
+    const { state, events } = tickMany(start, 100, 10 * 60_000 + 50_000);
+    const reports = progress(events);
+    assert.deepEqual(
+      reports.map((report) => report.elapsed_s),
+      [300, 600],
+    );
+    const [first] = reports;
+    assert.ok(first);
+    assert.equal(first.mass_g + first.removed_g, START_MASS);
+    assert.ok(first.removed_g > 0);
+    assert.equal(first.removed_per_s, first.removed_g / 300);
+    assert.ok(state.mass < START_MASS);
+  });
+
+  it('sends every report it missed when a tab in the background catches up', () => {
+    const start = tick(hired(2), 0).state;
+    const slow = tickMany(start, 100, 16 * 60_000);
+    const fast = tick(start, 16 * 60_000);
+    assert.equal(progress(fast.events).length, 3);
+    assert.deepEqual(progress(fast.events), progress(slow.events));
+    assert.equal(fast.state.matter, slow.state.matter);
+    // Each report once: the next tick sends nothing until the next 5 minutes.
+    assert.deepEqual(progress(tick(fast.state, 16 * 60_000 + 100).events), []);
+  });
+
+  it('sends no report before the first click, nor after the end of the run', () => {
+    const idle = tick({ ...newGame(), tickedAt: 0 }, 20 * 60_000);
+    assert.deepEqual(progress(idle.events), []);
+    const start = tick(hired(5, 20), 0).state;
+    const done = tick(start, 20 * 60_000);
+    assert.ok(isComplete(done.state));
+    assert.deepEqual(progress(done.events), []);
+  });
+});
+
+describe('purchases', () => {
+  it('sends the hire and the matter spent when a worker is hired', () => {
+    const { events } = hireWorker({ ...newGame(), matter: 1e6 });
+    assert.deepEqual(events, [
+      { type: 'x.worker_hired', payload: { workers: 1 } },
+      { type: 'x.matter_spent', payload: { grams: workerPrice(0), item: 'worker' } },
+    ]);
+  });
+
+  it('sends the refinery and the matter spent when a refinery is bought', () => {
+    const { events } = buildRefinery({ ...newGame(), matter: 1e6 });
+    assert.deepEqual(events, [
+      { type: 'x.refinery_built', payload: { refineries: 1 } },
+      { type: 'x.matter_spent', payload: { grams: REFINERY_BASE_PRICE, item: 'refinery' } },
+    ]);
+  });
+
+  it('sends the matter spent on each upgrade of the crew', () => {
+    const state = { ...hired(1), matter: 1e9 };
+    assert.deepEqual(upgradeCrewSpeed(state).events, [
+      { type: 'x.matter_spent', payload: { grams: 1_000, item: 'crew_speed' } },
+    ]);
+    assert.deepEqual(upgradeCrewPatch(state).events, [
+      { type: 'x.matter_spent', payload: { grams: patchUpgradePrice(0), item: 'crew_patch' } },
+    ]);
+    assert.deepEqual(upgradeCrewTool(state).events, [
+      { type: 'x.matter_spent', payload: { grams: toolPrice(1), item: 'crew_tool' } },
+    ]);
+  });
+
+  it('sends the refined matter spent on a building', () => {
+    const [first] = BUILDINGS;
+    assert.ok(first);
+    const { events } = buildBuilding({ ...newGame(), refined: first.priceRefinedG }, first.id);
+    assert.deepEqual(events, [
+      { type: 'x.matter_spent', payload: { grams: first.priceRefinedG, item: 'building' } },
+    ]);
+  });
+});
+
 describe('refineries and buildings', () => {
   it('builds a refinery with matter', () => {
-    const state = buildRefinery({ ...newGame(), matter: REFINERY_BASE_PRICE + 7 });
+    const state = buildRefinery({ ...newGame(), matter: REFINERY_BASE_PRICE + 7 }).state;
     assert.equal(state.buildings.refineries, 1);
     assert.equal(state.matter, 7);
     const broke = { ...newGame(), matter: REFINERY_BASE_PRICE - 1 };
-    assert.deepEqual(buildRefinery(broke), broke);
+    assert.deepEqual(buildRefinery(broke), { state: broke, events: [] });
   });
 
   it('turns matter into refined matter on each tick', () => {
@@ -378,19 +503,19 @@ describe('refineries and buildings', () => {
     const [first] = BUILDINGS;
     assert.ok(first);
     const full = { ...hired(5), refined: first.priceRefinedG + 3, matter: 1e9 };
-    assert.deepEqual(hireWorker(full), full);
-    const state = buildBuilding(full, first.id);
+    assert.deepEqual(hireWorker(full), { state: full, events: [] });
+    const state = buildBuilding(full, first.id).state;
     assert.equal(state.refined, 3);
     assert.equal(state.matter, 1e9);
     assert.equal(housing(state), 5 + first.housing);
-    assert.equal(hireWorker(state).workers.workers.length, 6);
+    assert.equal(hireWorker(state).state.workers.workers.length, 6);
   });
 
   it('builds nothing without enough refined matter', () => {
     const [first] = BUILDINGS;
     assert.ok(first);
     const broke = { ...newGame(), matter: 1e12, refined: first.priceRefinedG - 1 };
-    assert.deepEqual(buildBuilding(broke, first.id), broke);
+    assert.deepEqual(buildBuilding(broke, first.id), { state: broke, events: [] });
   });
 });
 
@@ -509,7 +634,7 @@ describe('save', () => {
   });
 
   it('converts a save of version 7: its refineries come back on', () => {
-    const v7 = { ...JSON.parse(exportSave(buildRefinery({ ...newGame(), matter: 2e6 }))), version: 7 };
+    const v7 = { ...JSON.parse(exportSave(buildRefinery({ ...newGame(), matter: 2e6 }).state)), version: 7 };
     delete v7.buildings.refineriesOn;
     const state = importSave(JSON.stringify(v7));
     assert.equal(state.version, SAVE_VERSION);
@@ -518,13 +643,13 @@ describe('save', () => {
   });
 
   it('round-trips refineries switched off', () => {
-    const off = toggleRefineries(buildRefinery({ ...newGame(), matter: 2e6 }));
+    const off = toggleRefineries(buildRefinery({ ...newGame(), matter: 2e6 }).state);
     assert.equal(off.buildings.refineriesOn, false);
     assert.deepEqual(importSave(exportSave(off)), off);
   });
 
   it('round-trips the nicotine patch level', () => {
-    const patched = upgradeCrewPatch(upgradeCrewPatch({ ...hired(1), matter: 1e9 }));
+    const patched = upgradeCrewPatch(upgradeCrewPatch({ ...hired(1), matter: 1e9 }).state).state;
     assert.equal(patched.workers.patchLevel, 2);
     assert.deepEqual(importSave(exportSave(patched)), patched);
   });
@@ -533,9 +658,9 @@ describe('save', () => {
     const [first] = BUILDINGS;
     assert.ok(first);
     const built = buildBuilding(
-      { ...buildRefinery({ ...newGame(), startedAt: 0, matter: 2e6 }), refined: 1e3 },
+      { ...buildRefinery({ ...newGame(), startedAt: 0, matter: 2e6 }).state, refined: 1e3 },
       first.id,
-    );
+    ).state;
     assert.deepEqual(importSave(exportSave(built)), built);
   });
 

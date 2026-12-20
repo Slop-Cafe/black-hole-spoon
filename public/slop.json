@@ -12,6 +12,22 @@
     "x.tool_graded": {
       "description": "L'outil en main passe au matériau suivant ; tier est son palier de SPEC.md, grade son matériau (2 : fer, 3 : diamant, 4 : neutronium)",
       "payload": { "tier": "number", "grade": "number" }
+    },
+    "x.worker_hired": {
+      "description": "Un ouvrier est embauché ; workers est la taille de l'équipe après l'embauche (le montant payé part dans x.matter_spent)",
+      "payload": { "workers": "number" }
+    },
+    "x.refinery_built": {
+      "description": "Un raffineur est acheté ; refineries est le nombre de raffineurs après l'achat (le montant payé part dans x.matter_spent)",
+      "payload": { "refineries": "number" }
+    },
+    "x.matter_spent": {
+      "description": "Matière payée pour un achat, en grammes (D12) ; item : tool_grade, tool, worker, crew_speed, crew_patch, crew_tool, refinery ou building (payé en matière raffinée)",
+      "payload": { "grams": "number", "item": "string" }
+    },
+    "x.progress": {
+      "description": "Relevé toutes les 5 minutes de partie (D12) : temps écoulé depuis le premier clic (s), masse restante et matière retirée (g), matière retirée par seconde en moyenne depuis le début de la partie",
+      "payload": { "elapsed_s": "number", "mass_g": "number", "removed_g": "number", "removed_per_s": "number" }
     }
   },
   "leaderboards": [
@@ -29,7 +45,15 @@
       "title": "Trous noirs vidés par la commu",
       "event": "x.hole_emptied",
       "aggregate": "count",
-      "target": 1000
+      "target": 10
+    },
+    {
+      "id": "spent",
+      "title": "1 quadrillion de grammes dépensés",
+      "event": "x.matter_spent",
+      "field": "grams",
+      "aggregate": "sum",
+      "target": 1000000000000000
     }
   ]
 }

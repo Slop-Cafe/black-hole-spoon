@@ -50,12 +50,24 @@ import {
 /** Mass of the black hole at the start of a run, in grams (10^15 g, D1 in SPEC.md). */
 export const START_MASS = 1e15;
 
-/** Grams removed from the hole (in the current run) that send a `milestone` event. */
-export const MILESTONES: readonly { name: string; grams: number }[] = [
-  { name: 'removed-1kg', grams: 1e3 },
-  { name: 'removed-1t', grams: 1e6 },
-  { name: 'removed-1kt', grams: 1e9 },
-];
+/** Units of the milestone names, one every 3 powers of 10: 1 kg is 10^3 g, 1 Gt is 10^15 g. */
+const MILESTONE_UNITS = ['g', 'kg', 't', 'kt', 'Mt', 'Gt'];
+
+/**
+ * Grams removed from the hole (in the current run) that send a `milestone` event: each power of 10
+ * from 10 g to 10^15 g (D12), named `removed-10g`, `removed-100g`, `removed-1kg`… `removed-1Gt`.
+ */
+export const MILESTONES: readonly { name: string; grams: number }[] = Array.from(
+  { length: 15 },
+  (_, i) => {
+    const power = i + 1;
+    const name = `removed-${10 ** (power % 3)}${MILESTONE_UNITS[Math.floor(power / 3)]}`;
+    return { name, grams: 10 ** power };
+  },
+);
+
+/** A progress report (`x.progress`) is sent every 5 minutes of the run (D12). */
+export const PROGRESS_INTERVAL_MS = 5 * 60_000;
 
 /** Version of the save format. Bump it when the shape of {@link GameState} changes. */
 export const SAVE_VERSION = 8;
@@ -103,7 +115,39 @@ export type GameEvent =
   | { type: 'game_completed'; payload: { duration_s: number } }
   | { type: 'x.hole_emptied'; payload: { duration_s: number } }
   | { type: 'x.tool_bought'; payload: { tier: number } }
-  | { type: 'x.tool_graded'; payload: { tier: number; grade: number } };
+  | { type: 'x.tool_graded'; payload: { tier: number; grade: number } }
+  | { type: 'x.worker_hired'; payload: { workers: number } }
+  | { type: 'x.refinery_built'; payload: { refineries: number } }
+  | { type: 'x.matter_spent'; payload: { grams: number; item: PurchaseItem } }
+  | {
+      type: 'x.progress';
+      payload: { elapsed_s: number; mass_g: number; removed_g: number; removed_per_s: number };
+    };
+
+/**
+ * What a purchase bought, in `x.matter_spent`: a material or the next tool for the tool in hand, a
+ * worker or an upgrade of the crew, a refinery, or a building (paid in refined matter).
+ */
+export type PurchaseItem =
+  | 'tool_grade'
+  | 'tool'
+  | 'worker'
+  | 'crew_speed'
+  | 'crew_patch'
+  | 'crew_tool'
+  | 'refinery'
+  | 'building';
+
+/** Result of an action of the player or of the clock: the new state and the events to send. */
+export interface GameStep {
+  state: GameState;
+  events: GameEvent[];
+}
+
+/** The `x.matter_spent` event of a purchase of `grams` grams. */
+function spent(grams: number, item: PurchaseItem): GameEvent {
+  return { type: 'x.matter_spent', payload: { grams, item } };
+}
 
 /** A new run. `startMass` is only for tests and the `?mass=` test mode. */
 export function newGame(startMass = START_MASS): GameState {
@@ -165,7 +209,7 @@ export function runDurationS(state: GameState, now: number): number {
  * Takes `grams` (or what is left) out of the hole into the stock, at `now`: milestones, and the end
  * of the run when the hole is empty. Shared by clicks and workers.
  */
-function take(state: GameState, grams: number, now: number): { state: GameState; events: GameEvent[] } {
+function take(state: GameState, grams: number, now: number): GameStep {
   const taken = Math.min(grams, state.mass);
   const next: GameState = {
     ...state,
@@ -199,7 +243,7 @@ function take(state: GameState, grams: number, now: number): { state: GameState;
  * One click on the black hole: takes {@link gramsPerClick} grams (or what is left) and
  * adds them to the stock. A completed run ignores clicks until {@link restart}.
  */
-export function click(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
+export function click(state: GameState, now: number): GameStep {
   if (isComplete(state)) return { state, events: [] };
   return take(state, gramsPerClick(state), now);
 }
@@ -209,9 +253,48 @@ export function click(state: GameState, now: number): { state: GameState; events
  * the refineries turn matter from the stock into refined matter. The first tick of a session only
  * starts the clock: a closed game does not progress, but a tab left in the background catches up on
  * its next tick. A completed run does not move.
+ *
+ * Every {@link PROGRESS_INTERVAL_MS} since the start of the run, it sends a progress report. A tab
+ * catching up sends each report it missed, the game moved on to the time of each one.
  */
-export function tick(state: GameState, now: number): { state: GameState; events: GameEvent[] } {
+export function tick(state: GameState, now: number): GameStep {
   if (isComplete(state)) return { state, events: [] };
+  const events: GameEvent[] = [];
+  let current = state;
+  const { startedAt, tickedAt } = state;
+  if (startedAt !== null && tickedAt !== null) {
+    // The first report after the last tick, then each one up to now.
+    const first = Math.max(1, Math.floor((tickedAt - startedAt) / PROGRESS_INTERVAL_MS) + 1);
+    for (let k = first; startedAt + k * PROGRESS_INTERVAL_MS <= now; k++) {
+      const at = startedAt + k * PROGRESS_INTERVAL_MS;
+      const step = advance(current, at);
+      current = step.state;
+      events.push(...step.events);
+      if (isComplete(current)) return { state: current, events };
+      events.push(progress(current, at));
+    }
+  }
+  const step = advance(current, now);
+  return { state: step.state, events: [...events, ...step.events] };
+}
+
+/** The progress report of the run at `now`: time since the start, mass left and matter removed. */
+function progress(state: GameState, now: number): GameEvent {
+  const elapsedS = Math.max(0, now - (state.startedAt ?? now)) / 1000;
+  const removed = state.startMass - state.mass;
+  return {
+    type: 'x.progress',
+    payload: {
+      elapsed_s: elapsedS,
+      mass_g: state.mass,
+      removed_g: removed,
+      removed_per_s: elapsedS > 0 ? removed / elapsedS : 0,
+    },
+  };
+}
+
+/** One step of {@link tick}, from the last tick to `now`, without progress report. */
+function advance(state: GameState, now: number): GameStep {
   const dtMs = state.tickedAt === null ? 0 : now - state.tickedAt;
   const crew = tickWorkers(state.workers, dtMs, gramsPerTrip(state));
   const moved: GameState = { ...state, workers: crew.state, tickedAt: now };
@@ -230,13 +313,16 @@ export function tick(state: GameState, now: number): { state: GameState; events:
  * is the tier number of SPEC.md and `grade` the material, from 1 (wood) to 4 (neutronium). Nothing
  * happens in neutronium, without enough matter, or once the run is complete.
  */
-export function upgradeTool(state: GameState): { state: GameState; events: GameEvent[] } {
+export function upgradeTool(state: GameState): GameStep {
   if (isComplete(state)) return { state, events: [] };
   const result = upgradeGrade(state.tool, state.toolGrade, state.matter);
   if (!result.ok) return { state, events: [] };
   return {
     state: { ...state, toolGrade: result.grade, matter: result.matter },
-    events: [{ type: 'x.tool_graded', payload: { tier: state.tool + 1, grade: result.grade + 1 } }],
+    events: [
+      { type: 'x.tool_graded', payload: { tier: state.tool + 1, grade: result.grade + 1 } },
+      spent(state.matter - result.matter, 'tool_grade'),
+    ],
   };
 }
 
@@ -246,13 +332,16 @@ export function upgradeTool(state: GameState): { state: GameState; events: GameE
  * the supertanker). Nothing happens at the last tier, before neutronium, without enough matter, or
  * once the run is complete.
  */
-export function buyTool(state: GameState): { state: GameState; events: GameEvent[] } {
+export function buyTool(state: GameState): GameStep {
   if (isComplete(state)) return { state, events: [] };
   const result = buyNextToolAfterGrades(state.tool, state.toolGrade, state.matter);
   if (!result.ok) return { state, events: [] };
   return {
     state: { ...state, tool: result.ownedIndex, toolGrade: result.grade, matter: result.matter },
-    events: [{ type: 'x.tool_bought', payload: { tier: result.ownedIndex + 1 } }],
+    events: [
+      { type: 'x.tool_bought', payload: { tier: result.ownedIndex + 1 } },
+      spent(state.matter - result.matter, 'tool'),
+    ],
   };
 }
 
@@ -271,43 +360,65 @@ export function crewToolPrice(state: GameState): number | null {
   return nextTool(state.workers.toolLevel) === null ? null : toolPrice(state.workers.toolLevel + 1);
 }
 
-/** Applies a purchase of the crew with matter from the stock, or leaves the state as it is. */
+/**
+ * Applies a purchase of the crew with matter from the stock, with its `x.matter_spent` event, or
+ * leaves the state as it is.
+ */
 function payCrew(
   state: GameState,
+  item: PurchaseItem,
   buy: (workers: WorkersState, matter: number) => ReturnType<typeof hireCrewWorker>,
-): GameState {
-  if (isComplete(state)) return state;
+): GameStep {
+  if (isComplete(state)) return { state, events: [] };
   const result = buy(state.workers, state.matter);
-  return result.ok ? { ...state, workers: result.state, matter: result.matter } : state;
+  if (!result.ok) return { state, events: [] };
+  return {
+    state: { ...state, workers: result.state, matter: result.matter },
+    events: [spent(state.matter - result.matter, item)],
+  };
 }
 
-/** Hires a worker, within the {@link housing} limit. */
-export function hireWorker(state: GameState): GameState {
-  return crewIsFull(state) ? state : payCrew(state, hireCrewWorker);
+/** Hires a worker, within the {@link housing} limit. The event gives the size of the crew. */
+export function hireWorker(state: GameState): GameStep {
+  if (crewIsFull(state)) return { state, events: [] };
+  const step = payCrew(state, 'worker', hireCrewWorker);
+  if (step.state === state) return step;
+  const workers = step.state.workers.workers.length;
+  return { state: step.state, events: [{ type: 'x.worker_hired', payload: { workers } }, ...step.events] };
 }
 
 /** Makes the whole crew, present and future, walk faster. */
-export function upgradeCrewSpeed(state: GameState): GameState {
-  return payCrew(state, upgradeSpeed);
+export function upgradeCrewSpeed(state: GameState): GameStep {
+  return payCrew(state, 'crew_speed', upgradeSpeed);
 }
 
 /** Gives the whole crew, present and future, a nicotine patch: more trips between two breaks. */
-export function upgradeCrewPatch(state: GameState): GameState {
-  return payCrew(state, upgradePatch);
+export function upgradeCrewPatch(state: GameState): GameStep {
+  return payCrew(state, 'crew_patch', upgradePatch);
 }
 
 /** Gives the whole crew, present and future, the next tool of the catalog. */
-export function upgradeCrewTool(state: GameState): GameState {
+export function upgradeCrewTool(state: GameState): GameStep {
   const price = crewToolPrice(state);
-  if (price === null) return state;
-  return payCrew(state, (workers, matter) => upgradeWorkerTool(workers, matter, price));
+  if (price === null) return { state, events: [] };
+  return payCrew(state, 'crew_tool', (workers, matter) => upgradeWorkerTool(workers, matter, price));
 }
 
-/** Builds a refinery with matter from the stock. Nothing happens without enough matter. */
-export function buildRefinery(state: GameState): GameState {
-  if (isComplete(state)) return state;
+/**
+ * Builds a refinery with matter from the stock. The event gives the number of refineries. Nothing
+ * happens without enough matter.
+ */
+export function buildRefinery(state: GameState): GameStep {
+  if (isComplete(state)) return { state, events: [] };
   const result = buildCatalogRefinery(state.buildings, state.matter);
-  return result.ok ? { ...state, buildings: result.state, matter: result.left } : state;
+  if (!result.ok) return { state, events: [] };
+  return {
+    state: { ...state, buildings: result.state, matter: result.left },
+    events: [
+      { type: 'x.refinery_built', payload: { refineries: result.state.refineries } },
+      spent(state.matter - result.left, 'refinery'),
+    ],
+  };
 }
 
 /**
@@ -319,11 +430,18 @@ export function toggleRefineries(state: GameState): GameState {
   return { ...state, buildings: toggleCatalogRefineries(state.buildings) };
 }
 
-/** Builds the building `id` with refined matter. Nothing happens without enough refined matter. */
-export function buildBuilding(state: GameState, id: string): GameState {
-  if (isComplete(state)) return state;
+/**
+ * Builds the building `id` with refined matter: the grams of refined matter count as matter spent.
+ * Nothing happens without enough refined matter.
+ */
+export function buildBuilding(state: GameState, id: string): GameStep {
+  if (isComplete(state)) return { state, events: [] };
   const result = buildCatalogBuilding(state.buildings, id, state.refined);
-  return result.ok ? { ...state, buildings: result.state, refined: result.left } : state;
+  if (!result.ok) return { state, events: [] };
+  return {
+    state: { ...state, buildings: result.state, refined: result.left },
+    events: [spent(state.refined - result.left, 'building')],
+  };
 }
 
 /** Starts a new run from the same starting mass, with a teaspoon again. Keeps the completed runs and the best time. */
