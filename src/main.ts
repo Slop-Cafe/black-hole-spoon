@@ -91,6 +91,7 @@ const ui = {
   workersLayer: $<HTMLCanvasElement>('workers-layer'),
   mass: $('mass'),
   matter: $('matter'),
+  floaters: $('floaters'),
   tool: $('tool'),
   toolGrade: $('tool-grade'),
   toolCapacity: $('tool-capacity'),
@@ -318,10 +319,13 @@ function renderPlayer(): void {
 setInterval(() => {
   if (isComplete(state)) return;
   const matterBefore = state.matter;
+  const massBefore = state.mass;
   const result = tick(state, Date.now());
   state = result.state;
   send(result.events);
   if (state.matter !== matterBefore) save();
+  // Workers brought matter back (D14): the counter reacts, even if refineries ate part of it.
+  if (state.mass < massBefore) pulseMatter();
   if (state.startedAt !== null) render();
   if (isComplete(state)) void showEndScreen();
 }, 100);
@@ -422,6 +426,40 @@ async function showCredits(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Feedback on the grams won (D14)
+// ---------------------------------------------------------------------------
+
+/**
+ * A « +N g » that springs from the black hole and rises to the matter counter of the banner, fading
+ * (style.css: just a fade, without moving, when the player prefers reduced motion).
+ */
+function floatGain(grams: number): void {
+  const from = ui.hole.getBoundingClientRect();
+  const to = ui.matter.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const y = from.top + from.height / 2;
+  const label = document.createElement('span');
+  label.className = 'gain-float';
+  label.textContent = `+${formatGrams(grams)}`;
+  label.style.left = `${x + window.scrollX}px`;
+  label.style.top = `${y + window.scrollY}px`;
+  label.style.setProperty('--dx', `${to.left + to.width / 2 - x}px`);
+  label.style.setProperty('--dy', `${to.top + to.height / 2 - y}px`);
+  label.addEventListener('animationend', () => label.remove());
+  ui.floaters.append(label);
+}
+
+/**
+ * Makes the matter counter flash and swell. A pulse under way is left to finish, so that a steady
+ * stream of gains keeps it pulsing instead of freezing it on its first frame.
+ */
+function pulseMatter(): void {
+  ui.matter.classList.add('gain');
+}
+
+ui.matter.addEventListener('animationend', () => ui.matter.classList.remove('gain'));
+
+// ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
 
@@ -430,11 +468,17 @@ function send(events: GameEvent[]): void {
 }
 
 ui.hole.addEventListener('click', () => {
+  const massBefore = state.mass;
   const result = click(state, Date.now());
   state = result.state;
   send(result.events);
   save();
   render();
+  const taken = massBefore - state.mass;
+  if (taken > 0) {
+    floatGain(taken);
+    pulseMatter();
+  }
   if (isComplete(state)) void showEndScreen();
 });
 
@@ -529,7 +573,11 @@ async function start(): Promise<void> {
 startCrewPanel($('crew-rig'));
 const bannerTitle = document.querySelector<HTMLElement>('.banner h1');
 if (bannerTitle) startEasterEgg(bannerTitle);
-startWorkersView(ui.workersLayer, () => ({ crew: state.workers, fraction: remainingFraction(state) }));
+startWorkersView(ui.workersLayer, () => ({
+  crew: state.workers,
+  fraction: remainingFraction(state),
+  gramsPerTrip: gramsPerTrip(state),
+}));
 startSiteView(ui.siteScene, () => ({
   refineries: state.buildings.refineries,
   refineriesOn: state.buildings.refineriesOn,
