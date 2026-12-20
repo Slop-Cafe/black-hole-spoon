@@ -5,6 +5,10 @@
  * {@link endChart} computes the chart (scales, points, ticks) without the DOM, so it is tested;
  * {@link renderEndChart} draws it in SVG. Both curves use a log scale: the values go from a few
  * grams to 10^15 g, and a linear scale would flatten everything but the first minutes.
+ *
+ * The time axis is compressed (D13): it starts at the first record of the history, and every period
+ * of more than {@link IDLE_GAP_S} without activity (the game closed, the player away) shrinks to a
+ * break marked « // » with the time it skips. A run spread over days then fills the whole chart.
  * @module
  */
 
@@ -35,10 +39,31 @@ export interface ChartPanel {
   ticks: ChartTick[];
 }
 
-/** A purchase marked on the chart. */
+/**
+ * Purchases of one kind marked on the chart: one purchase at its time, or several close ones
+ * grouped in one mark with their count, so a hundred workers hired in an hour stay readable.
+ */
 export interface ChartMark {
   x: number;
   item: HistoryPurchase['item'];
+  count: number;
+}
+
+/** A period without activity, shrunk to a break of the time axis. */
+export interface ChartBreak {
+  /** Left and right edges of the break, in pixels. */
+  x0: number;
+  x1: number;
+  /** The time it skips, in seconds. */
+  durationS: number;
+  /** « // 18 h » */
+  label: string;
+}
+
+/** A label under the chart, on one of its lines: the breaks first, then the times. */
+export interface ChartLabel extends ChartTick {
+  line: number;
+  kind: 'break' | 'time';
 }
 
 /** The whole chart, ready to draw. */
@@ -50,8 +75,11 @@ export interface EndChart {
   right: number;
   mass: ChartPanel;
   rate: ChartPanel;
-  /** Time ticks, under the marks. */
-  timeTicks: ChartTick[];
+  breaks: ChartBreak[];
+  /** Labels of the time axis and of the breaks, under the marks. */
+  axisLabels: ChartLabel[];
+  /** Baseline of the first line of labels; the next ones are {@link AXIS_LINE} lower. */
+  axisTop: number;
   /** Rows of the marks, under the rate panel. */
   workerRow: number;
   refineryRow: number;
@@ -67,8 +95,10 @@ const PANEL_HEIGHT = 110;
 /** Room above each panel for its title. */
 const TITLE = 22;
 const GAP = 14;
-const MARK_ROW = 16;
-const FOOTER = 22;
+const MARK_ROW = 22;
+/** Height of a line of labels under the chart. */
+export const AXIS_LINE = 14;
+const FOOTER = 6;
 /** Below this width the chart is squeezed: the modal is never that narrow in practice. */
 const MIN_WIDTH = 260;
 const MAX_TICKS = 5;
@@ -78,6 +108,22 @@ const RATE_FLOOR = -3;
 const TIME_STEPS = [
   1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1_800, 3_600, 7_200, 10_800, 21_600, 43_200, 86_400,
 ];
+/** Minimum room between two time ticks, in pixels. */
+const TICK_SPACING = 70;
+/**
+ * A period longer than this without activity becomes a break, in seconds: the progress reports come
+ * every 5 minutes, so a run played in one go never has a longer gap.
+ */
+export const IDLE_GAP_S = 300;
+/** Width of a break, in pixels, when there is room. */
+const BREAK_PX = 24;
+/** Share of the plot the breaks can take at most. */
+const MAX_BREAK_SHARE = 0.4;
+/** Purchases closer than this, in pixels, share a mark. */
+export const MARK_BIN_PX = 22;
+/** Rough width of a character of the labels (11px font), to keep them from overlapping. */
+const CHAR_PX = 6.5;
+const LABEL_PADDING = 8;
 
 /** A linear scale from `[d0, d1]` to `[r0, r1]`. */
 export function linearScale(d0: number, d1: number, r0: number, r1: number): (value: number) => number {
@@ -116,11 +162,17 @@ export function decadeTicks(lo: number, hi: number): number[] {
   return ticks;
 }
 
-/** The times to label on `[0, durationS]`: a round step giving at most 6 ticks, 0 included. */
-export function timeTicks(durationS: number): number[] {
-  const step = TIME_STEPS.find((candidate) => durationS / candidate <= 5) ?? Math.ceil(durationS / 5);
+/**
+ * The round times of `[from, to]` to label when a second takes `pxPerS` pixels: the smallest round
+ * step leaving {@link TICK_SPACING} pixels between two ticks.
+ */
+export function timeTicks(from: number, to: number, pxPerS: number): number[] {
+  if (!(pxPerS > 0) || to <= from) return [];
+  const step =
+    TIME_STEPS.find((candidate) => candidate * pxPerS >= TICK_SPACING) ??
+    Math.ceil(TICK_SPACING / pxPerS / 86_400) * 86_400;
   const ticks: number[] = [];
-  for (let at = 0; at <= durationS + 1e-9; at += step) ticks.push(at);
+  for (let at = Math.ceil(from / step) * step; at <= to + 1e-9; at += step) ticks.push(at);
   return ticks;
 }
 
@@ -132,7 +184,13 @@ export function formatDuration(seconds: number): string {
   if (s < 3_600) return `${Math.round(s / 60)} min`;
   const hours = Math.floor(s / 3_600);
   const minutes = Math.round((s % 3_600) / 60);
+  if (minutes === 60) return `${hours + 1} h`;
   return minutes === 0 ? `${hours} h` : `${hours} h ${String(minutes).padStart(2, '0')}`;
+}
+
+/** The time a break skips, short: `12 min`, `1 h 30`, then whole hours from 10 h. */
+export function formatGap(seconds: number): string {
+  return seconds >= 36_000 ? `${Math.round(seconds / 3_600)} h` : formatDuration(seconds);
 }
 
 const SUPERSCRIPT_DIGITS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -146,17 +204,162 @@ export function formatPower(grams: number): string {
 }
 
 /**
+ * The times when something happened in the run, sorted: the first record, each purchase, each
+ * record where the hole moved, and the last record. A progress report on a hole that did not move
+ * (the game left open, nobody playing) is not activity.
+ */
+export function activityTimes(history: GameHistory): number[] {
+  const points = [...history.points].sort((a, b) => a.elapsedS - b.elapsedS);
+  const times = history.purchases.map((purchase) => purchase.elapsedS);
+  points.forEach((point, i) => {
+    if (i === 0 || point.mass !== points[i - 1]!.mass) times.push(point.elapsedS);
+  });
+  const all = [...times, ...points.map((point) => point.elapsedS)];
+  if (all.length > 0) times.push(Math.min(...all), Math.max(...all));
+  return times.sort((a, b) => a - b);
+}
+
+/** A span of the run with activity, from `from` to `to` seconds. */
+export interface TimeSegment {
+  from: number;
+  to: number;
+}
+
+/** The spans of activity of sorted `times`: a gap longer than `maxGapS` starts a new one. */
+export function timeSegments(times: readonly number[], maxGapS = IDLE_GAP_S): TimeSegment[] {
+  const segments: TimeSegment[] = [];
+  for (const time of times) {
+    const last = segments.at(-1);
+    if (last !== undefined && time - last.to <= maxGapS) last.to = Math.max(last.to, time);
+    else segments.push({ from: time, to: time });
+  }
+  return segments;
+}
+
+/** The compressed time axis: a scale from seconds to pixels, and its breaks. */
+export interface TimeScale {
+  x: (seconds: number) => number;
+  /** Pixels per second of activity. */
+  pxPerS: number;
+  /** Left and right edges of each span of activity, in pixels. */
+  spans: (TimeSegment & { x0: number; x1: number })[];
+  breaks: ChartBreak[];
+}
+
+/**
+ * The time axis on `[left, right]`: the spans of activity side by side, at the same scale, each
+ * gap between them shrunk to a break of {@link BREAK_PX} pixels (less when they are many). A time
+ * inside a gap lands inside its break.
+ */
+export function compressedScale(segments: readonly TimeSegment[], left: number, right: number): TimeScale {
+  const plot = right - left;
+  const gaps = segments.length - 1;
+  const active = segments.reduce((sum, segment) => sum + segment.to - segment.from, 0);
+  let breakPx = 0;
+  if (gaps > 0) breakPx = active > 0 ? Math.min(BREAK_PX, (plot * MAX_BREAK_SHARE) / gaps) : plot / gaps;
+  const pxPerS = active > 0 ? (plot - gaps * breakPx) / active : 0;
+
+  const spans: TimeScale['spans'] = [];
+  let at = left;
+  for (const segment of segments) {
+    const x0 = at;
+    at += (segment.to - segment.from) * pxPerS;
+    spans.push({ ...segment, x0, x1: at });
+    at += breakPx;
+  }
+  const breaks = spans.slice(1).map((span, i): ChartBreak => {
+    const before = spans[i]!;
+    const durationS = span.from - before.to;
+    return { x0: before.x1, x1: span.x0, durationS, label: `// ${formatGap(durationS)}` };
+  });
+
+  const x = (seconds: number): number => {
+    const first = spans[0];
+    if (first === undefined || seconds <= first.from) return left;
+    for (let i = 0; i < spans.length; i++) {
+      const span = spans[i]!;
+      if (seconds <= span.to) return span.x0 + (seconds - span.from) * pxPerS;
+      const next = spans[i + 1];
+      if (next !== undefined && seconds < next.from) {
+        return linearScale(span.to, next.from, span.x1, next.x0)(seconds);
+      }
+    }
+    return right;
+  };
+  return { x, pxPerS, spans, breaks };
+}
+
+/** Rough width of a label in pixels, with some room around it. */
+function labelWidth(label: string): number {
+  return label.length * CHAR_PX + LABEL_PADDING;
+}
+
+/**
+ * Puts the labels under the chart without overlap, in order: the breaks on the first line or the
+ * next ones, then the times on the last line where they fit. A time that would overlap a label
+ * already placed is left out; a break too, only when the breaks are so many that all lines are full.
+ */
+export function placeLabels(
+  breaks: readonly ChartTick[],
+  times: readonly ChartTick[],
+  lines: number,
+): ChartLabel[] {
+  const placed: ChartLabel[] = [];
+  const fits = (candidate: ChartTick, line: number): boolean =>
+    placed.every(
+      (other) =>
+        other.line !== line ||
+        Math.abs(other.at - candidate.at) >= (labelWidth(other.label) + labelWidth(candidate.label)) / 2,
+    );
+  for (const tick of breaks) {
+    for (let line = 0; line < lines; line++) {
+      if (fits(tick, line)) {
+        placed.push({ ...tick, line, kind: 'break' });
+        break;
+      }
+    }
+  }
+  for (const tick of times) {
+    if (fits(tick, lines - 1)) placed.push({ ...tick, line: lines - 1, kind: 'time' });
+  }
+  return placed;
+}
+
+/**
+ * The purchases grouped by kind: those falling in the same slice of {@link MARK_BIN_PX} pixels share
+ * one mark, at the middle of the slice, with their count. A purchase alone keeps its exact place.
+ */
+export function groupMarks(
+  marks: readonly { x: number; item: HistoryPurchase['item'] }[],
+  left: number,
+  binPx = MARK_BIN_PX,
+): ChartMark[] {
+  const groups = new Map<string, { item: HistoryPurchase['item']; bin: number; xs: number[] }>();
+  for (const mark of marks) {
+    const bin = Math.floor((mark.x - left) / binPx);
+    const key = `${mark.item}:${bin}`;
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, { item: mark.item, bin, xs: [mark.x] });
+    else group.xs.push(mark.x);
+  }
+  return [...groups.values()]
+    .map(({ item, bin, xs }) => ({
+      x: xs.length === 1 ? xs[0]! : left + (bin + 0.5) * binPx,
+      item,
+      count: xs.length,
+    }))
+    .sort((a, b) => a.x - b.x);
+}
+
+/**
  * The chart of a run, `width` pixels wide, or `null` when the history cannot make a curve: an old
  * save without history, or a run with less than two points or no time elapsed.
  */
 export function endChart(history: GameHistory, width: number): EndChart | null {
   const points = [...history.points].sort((a, b) => a.elapsedS - b.elapsedS);
   if (points.length < 2) return null;
-  const durationS = Math.max(
-    ...points.map((point) => point.elapsedS),
-    ...history.purchases.map((purchase) => purchase.elapsedS),
-  );
-  if (!(durationS > 0)) return null;
+  const times = activityTimes(history);
+  if (!(times.at(-1)! > times[0]!)) return null;
   // The hole goes down to 0: its scale stops at 1 g, where the emptied hole lands.
   const massDomain = decadeDomain([1, ...points.map((point) => point.mass)], 0);
   // A slow start can remove less than a gram per second: the scale stops at 1 mg/s.
@@ -169,15 +372,29 @@ export function endChart(history: GameHistory, width: number): EndChart | null {
   const w = Math.max(MIN_WIDTH, Math.round(width));
   const left = LEFT;
   const right = w - RIGHT;
-  const x = linearScale(0, durationS, left, right);
+  const time = compressedScale(timeSegments(times), left, right);
+  const { x } = time;
+
+  const breakTicks = time.breaks.map((gap) => ({ at: (gap.x0 + gap.x1) / 2, label: gap.label }));
+  const ends = [times[0]!, times.at(-1)!];
+  const timeTickList = [
+    // The start and the end of the axis first, then the round times of each span.
+    ...ends.map((at) => ({ at: x(at), label: formatDuration(at) })),
+    ...time.spans.flatMap((span) =>
+      timeTicks(span.from, span.to, time.pxPerS).map((at) => ({ at: x(at), label: formatDuration(at) })),
+    ),
+  ];
+  const lines = time.breaks.length > 0 ? 2 : 1;
+  const axisLabels = placeLabels(breakTicks, timeTickList, lines);
 
   const massTop = TITLE;
   const massBottom = massTop + PANEL_HEIGHT;
   const rateTop = massBottom + GAP + TITLE;
   const rateBottom = rateTop + PANEL_HEIGHT;
-  const workerRow = rateBottom + MARK_ROW + 6;
+  const workerRow = rateBottom + MARK_ROW - 4;
   const refineryRow = workerRow + MARK_ROW;
-  const height = refineryRow + FOOTER;
+  const axisTop = refineryRow + MARK_ROW - 2;
+  const height = axisTop + (lines - 1) * AXIS_LINE + FOOTER;
 
   const [massLo, massHi] = massDomain;
   const massY = logScale(massLo, massHi, massBottom, massTop);
@@ -213,10 +430,15 @@ export function endChart(history: GameHistory, width: number): EndChart | null {
         label: `${formatPower(value)}/s`,
       })),
     },
-    timeTicks: timeTicks(durationS).map((at) => ({ at: x(at), label: formatDuration(at) })),
+    breaks: time.breaks,
+    axisLabels,
+    axisTop,
     workerRow,
     refineryRow,
-    marks: purchases.map((purchase) => ({ x: x(purchase.elapsedS), item: purchase.item })),
+    marks: groupMarks(
+      purchases.map((purchase) => ({ x: x(purchase.elapsedS), item: purchase.item })),
+      left,
+    ),
     workers: purchases.filter((purchase) => purchase.item === 'worker').length,
     refineries: purchases.filter((purchase) => purchase.item === 'refinery').length,
   };
@@ -292,16 +514,40 @@ export function renderEndChart(container: HTMLElement, history: GameHistory, wid
     'aria-label': `Courbes de la partie : taille du trou noir et matière enlevée par seconde, avec ${chart.workers} embauches et ${chart.refineries} raffineurs.`,
   });
 
-  // Purchases first, under the curves: a faint line across both panels, a mark in their row.
+  // The breaks first, under everything: a band across both panels, the time it skips on hover.
+  for (const gap of chart.breaks) {
+    const band = svg('rect', {
+      x: round(gap.x0),
+      y: chart.mass.top,
+      width: round(Math.max(1, gap.x1 - gap.x0)),
+      height: chart.rate.bottom - chart.mass.top,
+      class: 'end-chart-break',
+    });
+    band.append(svg('title', {}, `${formatDuration(gap.durationS)} sans activité`));
+    root.append(band);
+  }
+  // Then the purchases, under the curves: a faint line across both panels, a mark in their row,
+  // a badge with the count for close purchases grouped together.
   for (const mark of chart.marks) {
     const x = round(mark.x);
     const row = mark.item === 'worker' ? chart.workerRow : chart.refineryRow;
+    const size = mark.count > 1 ? 9 : 3.5;
     root.append(
       svg('line', { x1: x, x2: x, y1: chart.mass.top, y2: row, class: `end-chart-guide end-chart-${mark.item}` }),
       mark.item === 'worker'
-        ? svg('circle', { cx: x, cy: row, r: 3.5, class: 'end-chart-mark end-chart-worker' })
-        : svg('rect', { x: round(mark.x - 3.5), y: row - 3.5, width: 7, height: 7, class: 'end-chart-mark end-chart-refinery' }),
+        ? svg('circle', { cx: x, cy: row, r: size, class: 'end-chart-mark end-chart-worker' })
+        : svg('rect', {
+            x: round(mark.x - size),
+            y: row - size,
+            width: 2 * size,
+            height: 2 * size,
+            rx: mark.count > 1 ? 3 : 0,
+            class: 'end-chart-mark end-chart-refinery',
+          }),
     );
+    if (mark.count > 1) {
+      root.append(svg('text', { x, y: row, class: 'end-chart-count' }, String(mark.count)));
+    }
   }
   drawPanel(root, chart, chart.mass, 'mass');
   drawPanel(root, chart, chart.rate, 'rate');
@@ -310,10 +556,17 @@ export function renderEndChart(container: HTMLElement, history: GameHistory, wid
     svg('text', { x: chart.left - 6, y: chart.workerRow, class: 'end-chart-label end-chart-y' }, 'Ouvriers'),
     svg('text', { x: chart.left - 6, y: chart.refineryRow, class: 'end-chart-label end-chart-y' }, 'Raffineurs'),
   );
-  const axis = chart.refineryRow + 8;
-  for (const tick of chart.timeTicks) {
+  for (const label of chart.axisLabels) {
     root.append(
-      svg('text', { x: round(tick.at), y: axis + 10, class: 'end-chart-label end-chart-x' }, tick.label),
+      svg(
+        'text',
+        {
+          x: round(label.at),
+          y: chart.axisTop + label.line * AXIS_LINE,
+          class: `end-chart-label end-chart-x${label.kind === 'break' ? ' end-chart-break-label' : ''}`,
+        },
+        label.label,
+      ),
     );
   }
 

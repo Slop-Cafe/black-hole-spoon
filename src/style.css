@@ -587,6 +587,26 @@ button:disabled {
   fill: var(--refinery);
 }
 
+.end-chart-count {
+  font-size: 9px;
+  font-weight: 700;
+  fill: #fff;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* A period without activity shrunk to a break of the time axis (D13). */
+.end-chart-break {
+  fill: var(--muted);
+  fill-opacity: 0.15;
+}
+
+.end-chart-break-label {
+  font-weight: 600;
+  fill: var(--fg);
+}
+
 .end-chart-legend {
   margin: 0.25rem 0 0;
   font-size: 0.85rem;
