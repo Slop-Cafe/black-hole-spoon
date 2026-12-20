@@ -26,6 +26,13 @@
           <span class="label">Matière</span>
           <strong id="matter">0 g</strong>
         </div>
+        <!-- Remaining-mass gauge (D16): full at the start, empty when the hole is; log scale, one
+             graduation per order of magnitude of matter removed (src/mass-gauge.ts). -->
+        <div id="mass-gauge" class="mass-gauge" role="meter" aria-label="Masse restante, échelle logarithmique"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div id="mass-gauge-fill" class="mass-gauge-fill"></div>
+          <div id="mass-gauge-ticks" class="mass-gauge-ticks" aria-hidden="true"></div>
+        </div>
         <div class="banner-stat banner-mass">
           <span class="label">Masse restante</span>
           <strong id="mass">1,00 × 10¹⁵ g</strong>
