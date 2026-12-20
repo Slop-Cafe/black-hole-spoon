@@ -134,6 +134,15 @@ Retour de **Sadikovic Rusmir**, en jouant : « visuellement l'incrémentation en
 - Le **compteur de matière** du bandeau **clignote / grossit** brièvement chaque fois qu'il augmente, au clic comme au retour d'un ouvrier.
 - Quand un ouvrier jette sa charge, un « +N g » discret apparaît au-dessus de lui dans la scène. Choix du product owner : sans regrouper, ces chiffres sont trop nombreux avec beaucoup d'ouvriers ; au-delà de quelques-uns par seconde, ils se regroupent ou s'espacent.
 
+### Jauge de masse restante — D16
+
+Idée de **Damso** : « un truc tout con aussi il faudrait qu'il y ait une jauge en haut pour la masse restante, plutôt que 1x10^15 qui bouge pas en haut à droite puis qui descend d'un coup en trente secondes quand tu finis le jeu », « avec un logscale pour que tu voies quand même la progression au début ». 👍 de **Sadikovic Rusmir**. Sa capture (« genre tu la mets là ») montre l'emplacement : une barre horizontale **dans le bandeau du haut, sous le compteur de matière**, qui court sur la largeur entre le titre et la masse restante.
+
+- La jauge montre la **masse restante** du trou noir : pleine au départ, vide quand le trou est vidé.
+- **Échelle logarithmique**, choix du product owner sur le calcul : elle avance avec le log de la matière retirée, un cran par ordre de grandeur (1 g, 10 g, 100 g… jusqu'à 10^15 g). Retirer ses 10 premiers grammes la fait bouger autant que passer de 10^14 à 10^15 g. Même idée que la courbe de taille du trou noir du générique (D13).
+- Des **graduations discrètes** marquent les ordres de grandeur (choix du product owner), pour qu'on voie le prochain cap à atteindre.
+- Le chiffre « Masse restante » et le timer restent à droite ; la jauge les complète, elle ne les remplace pas.
+
 ## Progression
 
 - Paliers d'outils 1 à 11 (D2), puis les ouvriers, puis le raffineur et les bâtiments.
@@ -188,6 +197,7 @@ Toutes viennent de discussions sans objection, et aucun sondage n'a été lancé
 
 - **D14 — Plus de retour visuel sur les grammes.** Sadikovic Rusmir : « visuellement l'incrémentation en g est trop discréte […] Un peu plus de retour visuél serait bienvenu un truc qui clignote ou chez pas » ; Damso : « yes ! bonne idée ». Échange recopié par Damso dans #game-design · 2026-12-20 15:02 UTC (1584224528786002112).
 - **D15 — Le fouet.** Sadikovic Rusmir : « j'en ai deux en pause clope ca va pas du tout , il est ou le fouet?? » ; Damso : « tu peux fouetter quand il est en pause et ça termine sa pause tout de suite », « à chaque coup y'a 10% de chance qu'ils se barrent » ; Sadikovic Rusmir : « j'aime bien l'idée ça met du piment dans le jeu ». #game-design · 2026-12-20 15:02 et 15:04 UTC (1584224528786002112, 1584224906076495945).
+- **D16 — Une jauge de masse restante.** « il faudrait qu'il y ait une jauge en haut pour la masse restante, plutôt que 1x10^15 qui bouge pas en haut à droite puis qui descend d'un coup en trente secondes quand tu finis le jeu », « avec un logscale pour que tu voies quand même la progression au début », « genre tu la mets là » (capture). #game-design · Damso · 2026-12-20 15:31 et 15:32 UTC (1584231742028517417, 1584231833128673457, 1584232026934878330) · 👍 Sadikovic Rusmir.
 
 Le sondage « [TEST] Sondage de test du product owner, ne compte pas : la cuillère préférée ? » (#votes, 2026-12-19, 1583985729653055679) n'était qu'un test du système de sondage, demandé par l'admin : sa décision `adopted` ne s'applique pas.
 
@@ -201,4 +211,4 @@ Aucun.
 - Variante du fouet de **Sadikovic Rusmir** : chaque coup donne aussi **+10 % d'efficacité et 10 % de pause clope en moins** (Damso : « les deux marchent remarque »). La règle de Damso (fin de pause immédiate) est appliquée d'abord ; la variante pourra s'y ajouter après avoir joué.
 - Ce que fait le « ×15, ×19, ×23, ×27 » de la liste de Damso au-delà du rapport entre capacités : coût, temps de trajet ? À préciser sur Discord.
 
-Discussions lues jusqu'au : 2026-12-20T15:04:11.084Z
+Discussions lues jusqu'au : 2026-12-20T15:32:28.829Z
