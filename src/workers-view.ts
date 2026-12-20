@@ -3,7 +3,8 @@
  * edge to the hole and back with the load, following their phase in the game state, and sits at the
  * edge with a thin trail of smoke during the cigarette break. With a big crew, a sample is drawn and
  * the rest shows as « +N ». When a worker dumps the load, a discreet « +N g » rises over them (D14);
- * past a few per second, the loads are grouped into one label.
+ * past a few per second, the loads are grouped into one label. A worker on a break can be whipped
+ * (D15): the whip cracks over them, and a worker who quits walks off the scene.
  *
  * The game ticks every 100 ms; between two ticks the view carries each worker on at the same pace,
  * so the walk stays smooth.
@@ -11,7 +12,7 @@
  */
 
 import { formatGrams } from './format.ts';
-import { BREAK_MS, legMs, type WorkersState } from './workers.ts';
+import { BREAK_MS, legMs, type WhipOutcome, type WorkersState } from './workers.ts';
 
 /** Workers drawn at most; the others are counted in the « +N » label. */
 const MAX_DRAWN = 24;
@@ -41,6 +42,15 @@ const GAIN_LIFE_MS = 1_200;
 /** How high a « +N g » label rises over its life, as a share of the canvas size. */
 const GAIN_RISE = 0.14;
 
+/** How long the crack of the whip shows, in ms. */
+const CRACK_MS = 450;
+
+/** How long a worker who quits takes to walk off the scene, in ms. */
+const LEAVE_MS = 1_800;
+
+/** How long the « s'est barré » label over a leaving worker stays, in ms. */
+const LEAVE_LABEL_MS = 2_400;
+
 /** What the view needs from the game, read on every frame. */
 export interface WorkersViewSource {
   crew: WorkersState;
@@ -58,6 +68,26 @@ interface GainLabel {
   bornMs: number;
 }
 
+/** A lash of the whip on the worker drawn at `x`, `y` (shares of the canvas size from the centre). */
+interface Lash {
+  x: number;
+  y: number;
+  side: -1 | 1;
+  bornMs: number;
+  quit: boolean;
+}
+
+/** What the game can ask of the view. */
+export interface WorkersView {
+  /**
+   * Index of the worker on a cigarette break drawn under a point of the page (`clientX`,
+   * `clientY`), the closest one; -1 when there is none.
+   */
+  workerAt(clientX: number, clientY: number): number;
+  /** Shows a lash of the whip on the worker at `index`, and their walk off the scene if they quit. */
+  whipped(index: number, outcome: WhipOutcome): void;
+}
+
 interface Pose {
   x: number;
   y: number;
@@ -73,8 +103,9 @@ interface Pose {
  * Starts drawing the workers on `canvas`, reading the game through `read` on every frame. Call it
  * once; the loop runs as long as the page is open.
  */
-export function startWorkersView(canvas: HTMLCanvasElement, read: () => WorkersViewSource): void {
+export function startWorkersView(canvas: HTMLCanvasElement, read: () => WorkersViewSource): WorkersView {
   let crew: WorkersState | null = null;
+  const lashes: Lash[] = [];
   let changedAt = 0;
   const labels: GainLabel[] = [];
   /** Loads dumped since the last label, waiting to be shown together. */
@@ -99,16 +130,61 @@ export function startWorkersView(canvas: HTMLCanvasElement, read: () => WorkersV
       lastLabelMs = now;
     }
     while (labels.length > 0 && now - (labels[0]?.bornMs ?? now) > GAIN_LIFE_MS) labels.shift();
+    while (lashes.length > 0 && now - (lashes[0]?.bornMs ?? now) > LEAVE_LABEL_MS) lashes.shift();
     draw(canvas, source, now - changedAt, now / 1000);
     drawGains(canvas, labels, now);
+    drawLashes(canvas, lashes, now);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+
+  return {
+    workerAt(clientX, clientY) {
+      const box = canvas.getBoundingClientRect();
+      const size = Math.min(box.width, box.height);
+      if (size <= 0) return -1;
+      const figure = size * FIGURE;
+      // A generous target, so that a finger can hit a small figure.
+      const reachX = Math.max(figure * 0.7, 18);
+      const reachY = Math.max(figure * 0.4, 10);
+      let best = -1;
+      let bestDistance = Infinity;
+      read().crew.workers.slice(0, MAX_DRAWN).forEach((worker, i) => {
+        if (worker.phase !== 'clope') return;
+        const spot = breakSpot(i);
+        const x = box.left + box.width / 2 + spot.x * size;
+        const feet = box.top + box.height / 2 + spot.y * size;
+        const middle = feet - figure * 0.5;
+        const dx = Math.abs(clientX - x);
+        const dy = Math.abs(clientY - middle);
+        if (dx > reachX || dy > figure * 0.5 + reachY) return;
+        const distance = Math.hypot(dx, dy);
+        if (distance < bestDistance) {
+          best = i;
+          bestDistance = distance;
+        }
+      });
+      return best;
+    },
+    whipped(index, outcome) {
+      if (outcome === 'not-on-break') return;
+      const spot = index < MAX_DRAWN ? breakSpot(index) : { x: 0, y: 0.32, side: 1 as const };
+      lashes.push({ ...spot, bornMs: performance.now(), quit: outcome === 'quit' });
+    },
+  };
+}
+
+/** Where a worker on a cigarette break sits, in shares of the canvas size from the centre. */
+function breakSpot(i: number): { x: number; y: number; side: -1 | 1 } {
+  const { side, y } = slot(i);
+  return { x: side * (EDGE - 0.03), y, side };
 }
 
 /** Indexes of the workers who dumped their load between two states of the crew. */
 function dumped(before: WorkersState, after: WorkersState): number[] {
   const indexes: number[] = [];
+  // A worker quit (D15): the others moved up one place, and nobody dumped anything.
+  if (after.workers.length < before.workers.length) return indexes;
   const count = Math.min(before.workers.length, after.workers.length);
   for (let i = 0; i < count; i++) {
     const was = before.workers[i];
@@ -200,7 +276,7 @@ function draw(canvas: HTMLCanvasElement, source: WorkersViewSource, sinceMs: num
         ? { x: far + (near - far) * progress, facing: side === -1 ? 1 : -1 }
         : worker.phase === 'retour'
           ? { x: near + (far - near) * progress, facing: side === -1 ? -1 : 1 }
-          : { x: far - side * size * 0.03, facing: side === -1 ? 1 : -1 }),
+          : { x: cx + size * breakSpot(i).x, facing: side === -1 ? 1 : -1 }),
     };
     drawWorker(context, pose, size * FIGURE, ratio);
   });
@@ -216,6 +292,97 @@ function draw(canvas: HTMLCanvasElement, source: WorkersViewSource, sinceMs: num
     context.strokeText(label, cx, height - size * 0.03);
     context.fillStyle = '#ffe9c7';
     context.fillText(label, cx, height - size * 0.03);
+  }
+}
+
+/**
+ * The lashes of the whip: a crack over the worker with a « CLAC ! », and, for a worker who quits,
+ * the worker walking off the scene, away from the hole, under « Un ouvrier s'est barré ! » (fading
+ * in place when the player prefers less motion).
+ */
+function drawLashes(canvas: HTMLCanvasElement, lashes: Lash[], now: number): void {
+  if (lashes.length === 0) return;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const ratio = window.devicePixelRatio || 1;
+  const size = Math.min(canvas.width, canvas.height);
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2;
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const figure = size * FIGURE;
+  context.textAlign = 'center';
+  context.textBaseline = 'bottom';
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  for (const lash of lashes) {
+    const age = now - lash.bornMs;
+    const x = cx + lash.x * size;
+    const y = cy + lash.y * size;
+    if (lash.quit && age < LEAVE_MS) {
+      const t = age / LEAVE_MS;
+      // Out past the edge of the canvas, facing away from the hole.
+      const walked = still ? 0 : t * (size * 0.12 + Math.max(0, canvas.width / 2 - Math.abs(x - cx)));
+      context.globalAlpha = still ? 1 - t : t < 0.7 ? 1 : (1 - t) / 0.3;
+      drawWorker(
+        context,
+        { x: x + lash.side * walked, y, facing: lash.side, kind: 'aller', timeS: now / 1000 },
+        figure,
+        ratio,
+      );
+      context.globalAlpha = 1;
+    }
+    if (lash.quit && age < LEAVE_LABEL_MS) {
+      const t = age / LEAVE_LABEL_MS;
+      const text = 'Un ouvrier s’est barré !';
+      context.font = `700 ${Math.round(size * 0.04)}px system-ui, sans-serif`;
+      const half = context.measureText(text).width / 2 + 4 * ratio;
+      const labelX = Math.min(canvas.width - half, Math.max(half, x));
+      context.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3;
+      context.lineWidth = 3 * ratio;
+      context.strokeStyle = 'rgba(10,8,18,0.85)';
+      context.strokeText(text, labelX, y - figure * 2.4);
+      context.fillStyle = '#ff8a7a';
+      context.fillText(text, labelX, y - figure * 2.4);
+      context.globalAlpha = 1;
+    }
+    if (age < CRACK_MS) {
+      const t = age / CRACK_MS;
+      context.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t);
+      // The lash: a curve coming down from above, on the hole's side, onto the worker's back.
+      const top = y - figure * 1.6;
+      const lash1 = new Path2D();
+      lash1.moveTo(x - lash.side * figure * 1.3, top);
+      lash1.quadraticCurveTo(x - lash.side * figure * 0.2, top - figure * 0.5, x + lash.side * figure * 0.3, y - figure * 0.55);
+      context.strokeStyle = 'rgba(10,8,18,0.85)';
+      context.lineWidth = Math.max(3 * ratio, figure * 0.1);
+      context.stroke(lash1);
+      context.strokeStyle = '#d9a066';
+      context.lineWidth = Math.max(1.5 * ratio, figure * 0.05);
+      context.stroke(lash1);
+      // Sparks of the crack, where it lands.
+      const hitX = x + lash.side * figure * 0.3;
+      const hitY = y - figure * 0.55;
+      context.strokeStyle = '#fff3c4';
+      context.lineWidth = Math.max(1.5 * ratio, figure * 0.04);
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2 + 0.3;
+        const from = figure * (0.15 + 0.2 * t);
+        const to = figure * (0.35 + 0.35 * t);
+        context.beginPath();
+        context.moveTo(hitX + Math.cos(angle) * from, hitY + Math.sin(angle) * from);
+        context.lineTo(hitX + Math.cos(angle) * to, hitY + Math.sin(angle) * to);
+        context.stroke();
+      }
+      context.font = `900 ${Math.round(size * 0.045)}px system-ui, sans-serif`;
+      context.lineWidth = 3 * ratio;
+      context.strokeStyle = 'rgba(10,8,18,0.85)';
+      const half = context.measureText('CLAC !').width / 2 + 4 * ratio;
+      const textX = Math.min(canvas.width - half, Math.max(half, hitX));
+      context.strokeText('CLAC !', textX, top);
+      context.fillStyle = '#fff3c4';
+      context.fillText('CLAC !', textX, top);
+      context.globalAlpha = 1;
+    }
   }
 }
 

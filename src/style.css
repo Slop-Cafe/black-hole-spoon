@@ -444,6 +444,18 @@ button:disabled {
     inset 0 0 0.75rem var(--glow);
 }
 
+/* The whip (D15), under the hire button: free, greyed out while nobody smokes. */
+.whip {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.whip-note {
+  min-height: 1.5em;
+  margin: 0.5rem 0 0;
+  color: #ff8a7a;
+}
+
 /* The building site (D9), drawn on a canvas: refineries, housing and the pile of refined matter. */
 .site-scene {
   display: block;

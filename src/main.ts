@@ -38,9 +38,11 @@ import {
   upgradeCrewSpeed,
   upgradeCrewTool,
   upgradeTool,
+  whipWorker,
 } from './game.ts';
 import { GRADES, nextTool, toolCapacity, TOOLS } from './tools.ts';
 import {
+  firstOnBreak,
   legMs,
   patchUpgradePrice,
   speedUpgradePrice,
@@ -111,6 +113,8 @@ const ui = {
   crewTrip: $('crew-trip'),
   crewTripsPerBreak: $('crew-trips-per-break'),
   hire: $<HTMLButtonElement>('hire'),
+  whip: $<HTMLButtonElement>('whip'),
+  whipNote: $('whip-note'),
   crewSpeed: $<HTMLButtonElement>('crew-speed'),
   crewPatch: $<HTMLButtonElement>('crew-patch'),
   crewToolUp: $<HTMLButtonElement>('crew-tool-up'),
@@ -244,6 +248,7 @@ function renderCrew(): void {
   const hirePrice = workerPrice(crew.workers.length);
   ui.hire.textContent = `Embaucher · ${formatGrams(hirePrice)}`;
   ui.hire.disabled = done || crewIsFull(state) || state.matter < hirePrice;
+  ui.whip.disabled = done || onBreak === 0;
   const speedPrice = speedUpgradePrice(crew.speedLevel);
   ui.crewSpeed.textContent = `Marcher plus vite · ${formatGrams(speedPrice)}`;
   ui.crewSpeed.disabled = done || state.matter < speedPrice;
@@ -467,7 +472,9 @@ function send(events: GameEvent[]): void {
   if (manifest) for (const event of events) window.Slop?.event(event.type, event.payload);
 }
 
-ui.hole.addEventListener('click', () => {
+ui.hole.addEventListener('click', (event) => {
+  // A click (not a key) on a worker on a cigarette break, drawn over the hole, whips them (D15).
+  if (event.detail > 0 && whip(workersView.workerAt(event.clientX, event.clientY))) return;
   const massBefore = state.mass;
   const result = click(state, Date.now());
   state = result.state;
@@ -481,6 +488,31 @@ ui.hole.addEventListener('click', () => {
   }
   if (isComplete(state)) void showEndScreen();
 });
+
+/** Clears the « s'est barré » message of the workers' panel, a few seconds after the last one. */
+let whipNoteTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Whips the worker at `index` if they are on a cigarette break (D15): the scene shows the crack,
+ * and a worker who quits walks off it while the workers' panel says so. False when nobody was
+ * whipped.
+ */
+function whip(index: number): boolean {
+  const result = whipWorker(state, index);
+  if (result.outcome === 'not-on-break') return false;
+  state = result.state;
+  workersView.whipped(index, result.outcome);
+  if (result.outcome === 'quit') {
+    ui.whipNote.textContent = 'Un ouvrier s’est barré.';
+    clearTimeout(whipNoteTimer);
+    whipNoteTimer = setTimeout(() => (ui.whipNote.textContent = ''), 4_000);
+  }
+  save();
+  render();
+  return true;
+}
+
+ui.whip.addEventListener('click', () => whip(firstOnBreak(state.workers)));
 
 for (const [button, buy] of [
   [ui.toolButton, upgradeTool],
@@ -573,7 +605,7 @@ async function start(): Promise<void> {
 startCrewPanel($('crew-rig'));
 const bannerTitle = document.querySelector<HTMLElement>('.banner h1');
 if (bannerTitle) startEasterEgg(bannerTitle);
-startWorkersView(ui.workersLayer, () => ({
+const workersView = startWorkersView(ui.workersLayer, () => ({
   crew: state.workers,
   fraction: remainingFraction(state),
   gramsPerTrip: gramsPerTrip(state),
