@@ -55,8 +55,11 @@ import { startEasterEgg } from './easter-egg.ts';
 /** Build hash used outside slop-cafe (`vite dev`, `vite preview`): any 7+ hex chars. */
 const DEV_BUILD = '0000000';
 
-/** True when served by slop-cafe, at `/play/:slug/b/:hash/`. */
-const onSlopCafe = /\/play\/[^/]+\/b\/[^/]+\//.test(location.pathname);
+/** The build's hash when served by slop-cafe, at `/play/:slug/b/:hash/`; null elsewhere. */
+const buildHash = /\/play\/[^/]+\/b\/([^/]+)\//.exec(location.pathname)?.[1] ?? null;
+
+/** True when served by slop-cafe. */
+const onSlopCafe = buildHash !== null;
 
 /**
  * Test mode: `?mass=100` starts from a small black hole, to reach the end screen in a few clicks.
@@ -120,7 +123,7 @@ const ui = {
   siteScene: $<HTMLCanvasElement>('site-scene'),
   buildings: $('buildings'),
   timer: $('timer'),
-  end: $('end'),
+  end: $<HTMLDialogElement>('end'),
   result: $('result'),
   restart: $<HTMLButtonElement>('restart'),
   leaderboardTitle: $('leaderboard-title'),
@@ -200,7 +203,7 @@ function render(): void {
   renderShop();
   renderCrew();
   renderSite();
-  ui.end.hidden = !isComplete(state);
+  if (!isComplete(state) && ui.end.open) ui.end.close();
   ui.timer.textContent = state.startedAt === null ? '' : seconds(runDurationS(state, Date.now()));
   if (isComplete(state)) {
     const best = state.bestDurationS === null ? '' : ` Record : ${seconds(state.bestDurationS)}.`;
@@ -344,19 +347,28 @@ setInterval(() => {
 // End screen: leaderboard and credits
 // ---------------------------------------------------------------------------
 
+/** Opens the end credits modal over the game, then fills in the leaderboard and the credits. */
 async function showEndScreen(): Promise<void> {
-  // The game_completed event must reach the backend before reading the leaderboard.
-  await window.Slop?.flush();
+  if (!ui.end.open) ui.end.showModal();
+  try {
+    // The game_completed event must reach the backend before reading the leaderboard.
+    await window.Slop?.flush();
+  } catch {}
   await Promise.all([showLeaderboard(), showCredits()]);
 }
 
 async function showLeaderboard(): Promise<void> {
   const board = manifest?.leaderboards?.[0];
-  if (!manifest || !board) return;
-  ui.leaderboardTitle.textContent = board.title;
   ui.leaderboard.replaceChildren();
+  if (!manifest || !board) {
+    ui.leaderboardNote.textContent = 'Classement indisponible.';
+    return;
+  }
+  // On slop-cafe, only the runs of this build (D12); elsewhere (local dev), the global leaderboard.
+  ui.leaderboardTitle.textContent = buildHash === null ? board.title : `${board.title} sur ce build`;
+  const build = buildHash === null ? '' : `&build=${encodeURIComponent(buildHash)}`;
   try {
-    const response = await fetch(`/api/slops/${manifest.slop}/leaderboards/${board.id}?limit=10`);
+    const response = await fetch(`/api/slops/${manifest.slop}/leaderboards/${board.id}?limit=10${build}`);
     if (!response.ok) throw new Error(String(response.status));
     const body = (await response.json()) as {
       entries: { rank: number; name: string; value: number }[];
@@ -380,7 +392,18 @@ async function showLeaderboard(): Promise<void> {
 
 async function showCredits(): Promise<void> {
   ui.credits.replaceChildren();
-  const credits = (manifest && (await window.Slop?.credits())) || [];
+  const sdk = window.Slop;
+  if (!manifest || !sdk) {
+    ui.creditsNote.textContent = 'Générique indisponible.';
+    return;
+  }
+  let credits: SlopCredit[];
+  try {
+    credits = (await sdk.credits()) || [];
+  } catch {
+    ui.creditsNote.textContent = 'Générique indisponible.';
+    return;
+  }
   for (const credit of credits) {
     const item = document.createElement('li');
     item.className = credit.kind;
@@ -446,6 +469,9 @@ ui.toggleRefineries.addEventListener('click', () => {
   save();
   render();
 });
+
+// The modal stays until the player starts again: Escape does not close it.
+ui.end.addEventListener('cancel', (event) => event.preventDefault());
 
 ui.restart.addEventListener('click', () => {
   state = restart(state);

@@ -464,9 +464,43 @@ button:disabled {
   gap: 0.5rem;
 }
 
+/* End credits (D12): a modal over the game, scrollable when the credits are long. */
 .end {
-  border-top: 2px dashed var(--muted);
-  padding-top: 1rem;
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  box-sizing: border-box;
+  padding: 1.25rem;
+  overflow-y: auto;
+  border: 2px solid var(--accent);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: center;
+}
+
+.end::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.end h2 {
+  margin-top: 0;
+}
+
+.end ol,
+.end .credits {
+  text-align: left;
+}
+
+/* Reserved for the run's curves (another issue). */
+.end-charts {
+  display: grid;
+  place-items: center;
+  min-height: 8rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 2px dashed var(--muted);
+  border-radius: 0.5rem;
+  color: var(--muted);
 }
 
 .credits {

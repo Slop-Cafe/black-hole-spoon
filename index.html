@@ -121,10 +121,14 @@
         </section>
       </div>
 
-      <section id="end" class="end" hidden>
-        <h2>Trou noir vidé !</h2>
+      <!-- End credits (D12): a modal over the game when the black hole is empty. -->
+      <dialog id="end" class="end" aria-labelledby="end-title">
+        <h2 id="end-title">Trou noir vidé !</h2>
         <p id="result"></p>
         <button id="restart" type="button">Rejouer</button>
+
+        <!-- Reserved for the run's curves (hole size, matter removed per second): another issue. -->
+        <div id="end-charts" class="end-charts">Les courbes de la partie arrivent bientôt.</div>
 
         <h3 id="leaderboard-title">Classement</h3>
         <ol id="leaderboard"></ol>
@@ -133,7 +137,7 @@
         <h3>Générique</h3>
         <ul id="credits" class="credits"></ul>
         <p id="credits-note" class="note"></p>
-      </section>
+      </dialog>
 
       <footer>
         <button id="export" type="button">Exporter la sauvegarde</button>
