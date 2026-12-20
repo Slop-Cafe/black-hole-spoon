@@ -679,3 +679,96 @@ button:disabled {
     transform: scale(0.2) rotate(-12deg);
   }
 }
+
+/* Feedback on the grams won (D14): the « +N g » of a click rises from the hole to the matter
+   counter, which flashes and swells at each gain. */
+.floaters {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.gain-float {
+  position: absolute;
+  z-index: 10;
+  font-weight: 700;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #ff9a3c;
+  text-shadow: 0 0 3px rgb(10 8 18 / 0.9), 0 0 8px rgb(10 8 18 / 0.6);
+  transform: translate(-50%, -50%);
+  animation: gain-rise 0.9s cubic-bezier(0.3, 0.6, 0.5, 1) forwards;
+}
+
+@keyframes gain-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% - 1.5rem)) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, -6rem))) scale(0.8);
+  }
+}
+
+#matter {
+  transform-origin: center;
+}
+
+#matter.gain {
+  animation: matter-gain 0.3s ease-out;
+}
+
+@keyframes matter-gain {
+  0% {
+    color: #ff9a3c;
+    transform: scale(1.2);
+    text-shadow: 0 0 10px #ff9a3c;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 40rem) {
+  #matter {
+    transform-origin: left center;
+  }
+}
+
+/* Reduced motion: the « +N g » only fades in place, the counter only flashes its colour. */
+@media (prefers-reduced-motion: reduce) {
+  .gain-float {
+    animation-name: gain-fade;
+  }
+
+  #matter.gain {
+    animation-name: matter-flash;
+    animation-duration: 0.5s;
+  }
+}
+
+@keyframes gain-fade {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes matter-flash {
+  0% {
+    color: #ff9a3c;
+    text-shadow: 0 0 10px #ff9a3c;
+  }
+}

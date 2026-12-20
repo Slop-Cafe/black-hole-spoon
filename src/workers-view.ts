@@ -2,13 +2,15 @@
  * Draws the workers (D3 in SPEC.md) on a canvas laid over the black hole: each one walks from the
  * edge to the hole and back with the load, following their phase in the game state, and sits at the
  * edge with a thin trail of smoke during the cigarette break. With a big crew, a sample is drawn and
- * the rest shows as « +N ».
+ * the rest shows as « +N ». When a worker dumps the load, a discreet « +N g » rises over them (D14);
+ * past a few per second, the loads are grouped into one label.
  *
  * The game ticks every 100 ms; between two ticks the view carries each worker on at the same pace,
  * so the walk stays smooth.
  * @module
  */
 
+import { formatGrams } from './format.ts';
 import { BREAK_MS, legMs, type WorkersState } from './workers.ts';
 
 /** Workers drawn at most; the others are counted in the « +N » label. */
@@ -30,11 +32,30 @@ const SHADOW_FULL = 0.155;
 const SHADOW_MIN = 0.04;
 const RIM_MARGIN = 0.035;
 
+/** Shortest time between two « +N g » labels: the loads dumped meanwhile wait and are grouped. */
+const GAIN_INTERVAL_MS = 400;
+
+/** How long a « +N g » label stays, in ms. */
+const GAIN_LIFE_MS = 1_200;
+
+/** How high a « +N g » label rises over its life, as a share of the canvas size. */
+const GAIN_RISE = 0.14;
+
 /** What the view needs from the game, read on every frame. */
 export interface WorkersViewSource {
   crew: WorkersState;
   /** Share of the starting mass still in the hole: the rim gets closer as the hole shrinks. */
   fraction: number;
+  /** Grams each worker dumps at the end of a round trip. */
+  gramsPerTrip: number;
+}
+
+/** A « +N g » label, its position in shares of the canvas size from the centre. */
+interface GainLabel {
+  text: string;
+  x: number;
+  y: number;
+  bornMs: number;
 }
 
 interface Pose {
@@ -55,18 +76,91 @@ interface Pose {
 export function startWorkersView(canvas: HTMLCanvasElement, read: () => WorkersViewSource): void {
   let crew: WorkersState | null = null;
   let changedAt = 0;
+  const labels: GainLabel[] = [];
+  /** Loads dumped since the last label, waiting to be shown together. */
+  let pending = { grams: 0, x: 0, y: 0 };
+  let lastLabelMs = -Infinity;
 
   const frame = (now: number): void => {
     const source = read();
     // A new state from the game: the time since then is added to each worker's progress.
     if (source.crew !== crew) {
+      if (crew !== null) {
+        for (const i of dumped(crew, source.crew)) {
+          pending = { grams: pending.grams + source.gramsPerTrip, ...dumpSpot(i) };
+        }
+      }
       crew = source.crew;
       changedAt = now;
     }
+    if (pending.grams > 0 && now - lastLabelMs >= GAIN_INTERVAL_MS) {
+      labels.push({ text: `+${formatGrams(pending.grams)}`, x: pending.x, y: pending.y, bornMs: now });
+      pending = { grams: 0, x: 0, y: 0 };
+      lastLabelMs = now;
+    }
+    while (labels.length > 0 && now - (labels[0]?.bornMs ?? now) > GAIN_LIFE_MS) labels.shift();
     draw(canvas, source, now - changedAt, now / 1000);
+    drawGains(canvas, labels, now);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** Indexes of the workers who dumped their load between two states of the crew. */
+function dumped(before: WorkersState, after: WorkersState): number[] {
+  const indexes: number[] = [];
+  const count = Math.min(before.workers.length, after.workers.length);
+  for (let i = 0; i < count; i++) {
+    const was = before.workers[i];
+    const now = after.workers[i];
+    if (was?.phase === 'retour' && now && (now.phase !== 'retour' || now.elapsedMs < was.elapsedMs)) {
+      indexes.push(i);
+    }
+  }
+  return indexes;
+}
+
+/** Side (-1 left, 1 right) and feet height, in shares of the canvas size from the centre, of a worker. */
+function slot(i: number): { side: -1 | 1; y: number } {
+  const lane = Math.floor(i / 2) % LANES;
+  const shift = Math.floor(i / (2 * LANES));
+  return { side: i % 2 === 0 ? -1 : 1, y: 0.04 + 0.055 * (lane - (LANES - 1) / 2) + 0.02 * shift };
+}
+
+/**
+ * Where the « +N g » of a load shows: over the head of the worker, at the edge where they dump it.
+ * Workers not drawn (counted in « +N ») dump theirs over that label, at the bottom.
+ */
+function dumpSpot(i: number): { x: number; y: number } {
+  if (i >= MAX_DRAWN) return { x: 0, y: 0.32 };
+  const { side, y } = slot(i);
+  return { x: side * (EDGE - 0.02), y: y - FIGURE * 1.3 };
+}
+
+/** The « +N g » labels, rising and fading (fading in place when the player prefers less motion). */
+function drawGains(canvas: HTMLCanvasElement, labels: GainLabel[], now: number): void {
+  if (labels.length === 0) return;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const ratio = window.devicePixelRatio || 1;
+  const size = Math.min(canvas.width, canvas.height);
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  context.font = `700 ${Math.round(size * 0.042)}px system-ui, sans-serif`;
+  context.textAlign = 'center';
+  context.textBaseline = 'bottom';
+  context.lineWidth = 3 * ratio;
+  context.lineJoin = 'round';
+  for (const label of labels) {
+    const t = Math.min(1, (now - label.bornMs) / GAIN_LIFE_MS);
+    const x = canvas.width / 2 + label.x * size;
+    const y = canvas.height / 2 + (label.y - (still ? 0 : GAIN_RISE * t)) * size;
+    context.globalAlpha = t < 0.5 ? 1 : 2 * (1 - t);
+    context.strokeStyle = 'rgba(10,8,18,0.85)';
+    context.strokeText(label.text, x, y);
+    context.fillStyle = '#ffc27a';
+    context.fillText(label.text, x, y);
+  }
+  context.globalAlpha = 1;
 }
 
 function draw(canvas: HTMLCanvasElement, source: WorkersViewSource, sinceMs: number, timeS: number): void {
@@ -92,10 +186,8 @@ function draw(canvas: HTMLCanvasElement, source: WorkersViewSource, sinceMs: num
 
   const drawn = crew.workers.slice(0, MAX_DRAWN);
   drawn.forEach((worker, i) => {
-    const side = i % 2 === 0 ? -1 : 1;
-    const lane = Math.floor(i / 2) % LANES;
-    const shift = Math.floor(i / (2 * LANES));
-    const y = cy + size * (0.04 + 0.055 * (lane - (LANES - 1) / 2) + 0.02 * shift);
+    const { side, y: feet } = slot(i);
+    const y = cy + size * feet;
     const length = worker.phase === 'clope' ? BREAK_MS : leg;
     const progress = Math.min(1, (worker.elapsedMs + sinceMs) / length);
     const far = cx + side * edge;
