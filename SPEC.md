@@ -146,7 +146,8 @@ Retour de **Damso** sur le build du redesign (D9) :
 - **Lisibilité des courbes** (D13, idée de **Damso**) : les courbes doivent occuper tout le graphe et montrer ce qui se passe.
   - L'axe du temps commence au **premier relevé enregistré**, pas à 0.
   - Une période **sans événement de plus de 5 minutes** (jeu fermé, absence) est **réduite à une coupure** marquée « // » avec la durée sautée (choix du product owner).
-  - Les axes verticaux restent en **échelle logarithmique**.
+  - La matière enlevée par seconde reste en **échelle logarithmique**.
+  - La taille du trou noir suit une échelle **« log inversée » adoucie** (choix du product owner) : le log de la matière enlevée, du premier relevé en haut au trou vide en bas, élevé à la puissance 0,5. Le trou descend visiblement tout au long de la partie, même s'il reste à 99,9 % de sa taille jusqu'à la dernière minute.
   - Une échelle de temps logarithmique reste possible si les coupures ne suffisent pas.
   - À tester avec un historique réel comme celui de Damso (longues absences, achats concentrés à la fin).
 

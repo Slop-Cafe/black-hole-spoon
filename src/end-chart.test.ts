@@ -5,6 +5,8 @@ import {
   compressedScale,
   decadeDomain,
   decadeTicks,
+  drainScale,
+  drainTicks,
   endChart,
   formatDuration,
   formatGap,
@@ -51,6 +53,28 @@ describe('scales', () => {
     assert.equal(y(1), 150);
     assert.equal(y(1e15), 0);
     assert.ok(Math.abs(y(1e5) - 100) < 1e-9);
+  });
+
+  it('drains the hole from the first matter removed at the top to the empty hole at the bottom', () => {
+    const y = drainScale(1e15, 1e8, 0, 100);
+    assert.equal(y(1e15), 0);
+    assert.equal(y(1e15 - 1e8), 0);
+    assert.equal(y(0), 100);
+    assert.equal(y(-5), 100);
+    // The square root of the log: 1 power of 10 removed out of 7 goes down 38 % of the height, not 14 %.
+    assert.ok(Math.abs(y(1e15 - 1e9) - 100 * Math.sqrt(1 / 7)) < 1e-6);
+    assert.ok(Math.abs(drainScale(1e15, 1e8, 0, 100, 1)(1e15 - 1e9) - 100 / 7) < 1e-6);
+  });
+
+  it('labels the empty hole, then the powers of 10 removed that have room', () => {
+    const y = drainScale(1e15, 1e8, 0, 100);
+    const ticks = drainTicks(1e15, 1e8, y);
+    assert.deepEqual(ticks[0], { at: 100, label: 'vide' });
+    assert.equal(ticks.at(-1)!.label, '− 100 t');
+    assert.ok(ticks.length < 8, 'the last powers of 10 are too close to all be labelled');
+    for (let i = 1; i < ticks.length; i++) {
+      assert.ok(ticks.slice(0, i).every((tick) => Math.abs(tick.at - ticks[i]!.at) >= 14));
+    }
   });
 
   it('puts zero and tiny values at the bottom of a log scale', () => {
@@ -113,9 +137,10 @@ describe('endChart', () => {
     assert.equal(last.y, mass.bottom);
     assert.deepEqual(
       mass.ticks.map((tick) => tick.label),
-      ['1 g', '10 kg', '100 t', '10¹² g'],
+      ['vide', '− 10¹¹ g', '− 100 t', '− 100 kg', '− 1 kg', '− 10 g'],
     );
     assert.equal(mass.ticks[0]!.at, mass.bottom);
+    assert.equal(mass.ticks.at(-1)!.at, mass.top);
   });
 
   it('draws the matter removed per second from the first spoonful, rising', () => {
@@ -322,6 +347,29 @@ function damsoRun(): GameHistory {
   point(142 * HOUR + 120);
   return { points, purchases };
 }
+
+describe('endChart with a history kept late in the run', () => {
+  // Like Damso's save: the history starts at 100 t removed, 50 minutes at a steady rate up to
+  // 800 t, then every power of 10 up to the empty hole in the last 90 seconds.
+  const points: HistoryPoint[] = [];
+  for (let k = 0; k <= 10; k++) {
+    const removed = 1e8 + k * 7e7;
+    points.push({ elapsedS: 300 * k, mass: 1e15 - removed, removedPerS: 2.5e5 });
+  }
+  for (let exponent = 9; exponent <= 15; exponent++) {
+    points.push({ elapsedS: 3000 + 15 * (exponent - 8), mass: 1e15 - 10 ** exponent, removedPerS: 10 ** exponent / 30 });
+  }
+  const chart = endChart({ points, purchases: [] }, 500);
+
+  it('shows the hole going down during the long start, not only at the end', () => {
+    assert.ok(chart);
+    const { mass } = chart;
+    assert.equal(mass.points[0]!.y, mass.top);
+    assert.equal(mass.points.at(-1)!.y, mass.bottom);
+    const start = mass.points[10]!.y - mass.top;
+    assert.ok(start > 0.3 * (mass.bottom - mass.top), `${start} px in 50 minutes`);
+  });
+});
 
 describe('endChart with long absences (D13)', () => {
   const run = damsoRun();
